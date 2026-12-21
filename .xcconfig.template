@@ -1,0 +1,9 @@
+// Copy this file to `Local.xcconfig` (gitignored) for local Xcode signing & environment overrides.
+// Never commit real Apple Team IDs, bundle identifiers tied to private accounts, or API keys.
+
+DEVELOPMENT_TEAM = YOUR_APPLE_TEAM_ID
+PRODUCT_BUNDLE_IDENTIFIER = com.example.polyfam
+ICLOUD_CONTAINER_IDENTIFIER = iCloud.com.example.polyfam
+
+// Public URL for remote language pack manifest.json (GitHub Releases or Cloudflare R2)
+POLYFAM_MANIFEST_URL = https://example.com/polyfam-packs/manifest.json

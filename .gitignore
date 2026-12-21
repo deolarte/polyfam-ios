@@ -1,0 +1,43 @@
+# Xcode & Swift build artifacts (thin-storage workflow)
+DerivedData/
+build/
+*.xcarchive
+*.ipa
+*.dSYM.zip
+*.dSYM
+*.xcodeproj/
+!project.yml
+xcuserdata/
+*.xcworkspace/xcuserdata/
+
+# Swift Package Manager
+.build/
+.swiftpm/
+Package.resolved
+
+# Local secrets & signing overrides
+*.xcconfig
+!*.xcconfig.template
+*.p8
+*.p12
+*.cer
+*.mobileprovision
+AuthKey_*
+GoogleService-Info.plist
+.env
+.env.*
+
+# User recordings & downloaded language packs (never commit media binaries)
+*.m4a
+*.wav
+*.mp3
+*.webp
+*.zip
+Recordings/
+Packs/*.zip
+
+# OS & Editor
+.DS_Store
+.vscode/
+.idea/
+.pilotdeck/

@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-21T00:00:00Z",
+  "packs": [
+    {
+      "id": "animals",
+      "title": "Animals (HD Media)",
+      "iconName": "pawprint.fill",
+      "version": 1,
+      "sizeBytes": 4280320,
+      "downloadURL": "https://github.com/example/polyfam-ios/releases/download/packs-v1.0.0/animals-v1.zip",
+      "sha256": "",
+      "cardCount": 24
+    },
+    {
+      "id": "food",
+      "title": "Food & Kitchen",
+      "iconName": "fork.knife",
+      "version": 1,
+      "sizeBytes": 5120000,
+      "downloadURL": "https://pub-example.r2.dev/polyfam-packs/food-v1.zip",
+      "sha256": "",
+      "cardCount": 30
+    },
+    {
+      "id": "family-home",
+      "title": "Family & Home",
+      "iconName": "house.fill",
+      "version": 1,
+      "sizeBytes": 3650000,
+      "downloadURL": "https://pub-example.r2.dev/polyfam-packs/family-home-v1.zip",
+      "sha256": "",
+      "cardCount": 20
+    }
+  ]
+}

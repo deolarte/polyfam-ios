@@ -1,0 +1,194 @@
+import Foundation
+import SwiftData
+
+public enum FamilyRole: String, Codable, CaseIterable, Sendable {
+    case adult
+    case child
+
+    public var displayName: String {
+        switch self {
+        case .adult: return "Parent / Adult"
+        case .child: return "Child"
+        }
+    }
+}
+
+@Model
+public final class FamilyMember {
+    public var id: UUID = UUID()
+    public var name: String = ""
+    public var avatarEmoji: String = "🐻"
+    public var roleRaw: String = FamilyRole.adult.rawValue
+    public var xpPoints: Int = 0
+    public var currentStreak: Int = 0
+    public var lastActiveDate: Date = Date()
+    public var appleUserID: String?
+
+    @Relationship(deleteRule: .cascade, inverse: \WordProgress.member)
+    public var progressEntries: [WordProgress]? = []
+
+    public var role: FamilyRole {
+        get { FamilyRole(rawValue: roleRaw) ?? .adult }
+        set { roleRaw = newValue.rawValue }
+    }
+
+    public init(
+        id: UUID = UUID(),
+        name: String,
+        avatarEmoji: String = "🐻",
+        role: FamilyRole = .adult,
+        xpPoints: Int = 0,
+        currentStreak: Int = 0,
+        lastActiveDate: Date = Date(),
+        appleUserID: String? = nil
+    ) {
+        self.id = id
+        self.name = name
+        self.avatarEmoji = avatarEmoji
+        self.roleRaw = role.rawValue
+        self.xpPoints = xpPoints
+        self.currentStreak = currentStreak
+        self.lastActiveDate = lastActiveDate
+        self.appleUserID = appleUserID
+    }
+}
+
+@Model
+public final class Topic {
+    public var id: String = ""
+    public var title: String = ""
+    public var iconName: String = "book.fill"
+    public var packVersion: Int = 1
+    public var remotePackURL: String = ""
+    public var isDownloadedOffline: Bool = false
+    public var sortOrder: Int = 0
+
+    @Relationship(deleteRule: .cascade, inverse: \Flashcard.topic)
+    public var flashcards: [Flashcard]? = []
+
+    public init(
+        id: String,
+        title: String,
+        iconName: String = "book.fill",
+        packVersion: Int = 1,
+        remotePackURL: String = "",
+        isDownloadedOffline: Bool = false,
+        sortOrder: Int = 0
+    ) {
+        self.id = id
+        self.title = title
+        self.iconName = iconName
+        self.packVersion = packVersion
+        self.remotePackURL = remotePackURL
+        self.isDownloadedOffline = isDownloadedOffline
+        self.sortOrder = sortOrder
+    }
+}
+
+@Model
+public final class Flashcard {
+    public var id: String = ""
+    public var topicId: String = ""
+    public var imageAssetName: String = "photo"
+
+    public var englishText: String = ""
+    public var englishPhonetic: String = ""
+
+    public var spanishText: String = ""
+    public var spanishPhonetic: String = ""
+
+    public var mandarinCharacters: String = ""
+    public var mandarinPinyin: String = ""
+
+    public var toisanCharacters: String?
+    public var toisanPhonetic: String?
+    public var toisanAudioFilename: String?
+
+    public var topic: Topic?
+
+    @Relationship(deleteRule: .cascade, inverse: \WordProgress.card)
+    public var progressEntries: [WordProgress]? = []
+
+    public init(
+        id: String,
+        topicId: String,
+        imageAssetName: String,
+        englishText: String,
+        englishPhonetic: String,
+        spanishText: String,
+        spanishPhonetic: String,
+        mandarinCharacters: String,
+        mandarinPinyin: String,
+        toisanCharacters: String? = nil,
+        toisanPhonetic: String? = nil,
+        toisanAudioFilename: String? = nil,
+        topic: Topic? = nil
+    ) {
+        self.id = id
+        self.topicId = topicId
+        self.imageAssetName = imageAssetName
+        self.englishText = englishText
+        self.englishPhonetic = englishPhonetic
+        self.spanishText = spanishText
+        self.spanishPhonetic = spanishPhonetic
+        self.mandarinCharacters = mandarinCharacters
+        self.mandarinPinyin = mandarinPinyin
+        self.toisanCharacters = toisanCharacters
+        self.toisanPhonetic = toisanPhonetic
+        self.toisanAudioFilename = toisanAudioFilename
+        self.topic = topic
+    }
+}
+
+@Model
+public final class WordProgress {
+    public var id: UUID = UUID()
+    public var memberId: UUID = UUID()
+    public var cardId: String = ""
+    public var timesPracticed: Int = 0
+    public var isMastered: Bool = false
+    public var lastReviewedDate: Date = Date()
+
+    public var member: FamilyMember?
+    public var card: Flashcard?
+
+    public init(
+        id: UUID = UUID(),
+        memberId: UUID,
+        cardId: String,
+        timesPracticed: Int = 0,
+        isMastered: Bool = false,
+        lastReviewedDate: Date = Date(),
+        member: FamilyMember? = nil,
+        card: Flashcard? = nil
+    ) {
+        self.id = id
+        self.memberId = memberId
+        self.cardId = cardId
+        self.timesPracticed = timesPracticed
+        self.isMastered = isMastered
+        self.lastReviewedDate = lastReviewedDate
+        self.member = member
+        self.card = card
+    }
+}
+
+public enum PolyFamSchema {
+    public static func makeModelContainer(inMemory: Bool = false, cloudKitEnabled: Bool = false) throws -> ModelContainer {
+        let schema = Schema([
+            FamilyMember.self,
+            Topic.self,
+            Flashcard.self,
+            WordProgress.self,
+        ])
+        let configuration: ModelConfiguration
+        if inMemory {
+            configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+        } else if cloudKitEnabled {
+            configuration = ModelConfiguration(schema: schema, cloudKitDatabase: .private("automatic"))
+        } else {
+            configuration = ModelConfiguration(schema: schema, cloudKitDatabase: .none)
+        }
+        return try ModelContainer(for: schema, configurations: [configuration])
+    }
+}
