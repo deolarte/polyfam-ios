@@ -33,11 +33,15 @@ public final class FamilyMember {
     public var weeklyXPStartDate: Date = Date()
     public var quizzesCompleted: Int = 0
     public var toisanRecordingsCount: Int = 0
+    @Relationship(inverse: \XPEvent.member)
+    public var xpEvents: [XPEvent]? = []
 
     // Profile display & audio preferences
     public var showToisan: Bool = true
     public var showPhonetics: Bool = true
     public var autoPlayAudio: Bool = false
+
+    public var totalXP: Int { xpPoints }
 
     @Relationship(deleteRule: .cascade, inverse: \WordProgress.member)
     public var progressEntries: [WordProgress]? = []
@@ -87,6 +91,32 @@ public final class FamilyMember {
         self.showToisan = showToisan
         self.showPhonetics = showPhonetics
         self.autoPlayAudio = autoPlayAudio
+    }
+}
+
+@Model
+public final class XPEvent {
+    public var id: UUID = UUID()
+    public var memberId: UUID = UUID()
+    public var points: Int = 0
+    public var actionRaw: String = ""
+    public var occurredAt: Date = Date()
+    public var member: FamilyMember?
+
+    public init(
+        id: UUID = UUID(),
+        memberId: UUID,
+        points: Int,
+        actionRaw: String,
+        occurredAt: Date = Date(),
+        member: FamilyMember? = nil
+    ) {
+        self.id = id
+        self.memberId = memberId
+        self.points = points
+        self.actionRaw = actionRaw
+        self.occurredAt = occurredAt
+        self.member = member
     }
 }
 
@@ -226,6 +256,7 @@ public enum PolyFamSchema {
             Topic.self,
             Flashcard.self,
             WordProgress.self,
+            XPEvent.self,
         ])
         let configuration: ModelConfiguration
         if inMemory {

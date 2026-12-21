@@ -57,6 +57,11 @@ public final class PackDownloadManager: NSObject, ObservableObject {
         return FileManager.default.fileExists(atPath: candidate.path) ? candidate : nil
     }
 
+    public func installedPackSizeLabel(for topicId: String) -> String {
+        let bytes = localPackDiskBytes(for: topicId)
+        return bytes > 0 ? ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file) : "Built-in fallback"
+    }
+
     public func localRecordingURL(filename: String) -> URL {
         recordingsDirectory.appendingPathComponent(filename)
     }

@@ -45,12 +45,11 @@ public struct LeaderboardView: View {
     }
 
     private var rankedMembers: [FamilyMember] {
-        members.sorted { lhs, rhs in
-            let lVal = metricValue(for: lhs)
-            let rVal = metricValue(for: rhs)
-            if lVal != rVal { return lVal > rVal }
-            return lhs.xpPoints > rhs.xpPoints
-        }
+        GamificationEngine.rankMembers(
+            members,
+            primaryScore: metricValue,
+            wordsMastered: masteredCount(for:)
+        )
     }
 
     public var body: some View {
@@ -85,6 +84,7 @@ public struct LeaderboardView: View {
                 .padding(.vertical, 12)
             }
             .navigationTitle("Family Progress")
+            .contentMargins(.bottom, 90, for: .scrollContent)
             .sheet(isPresented: $showEditProfile) {
                 if let active = coordinator.selectedMember {
                     ProfileEditorSheet(coordinator: coordinator, memberToEdit: active)
@@ -149,7 +149,7 @@ public struct LeaderboardView: View {
         return HStack(alignment: .bottom, spacing: 12) {
             ForEach(order, id: \.self) { rankIndex in
                 let member = topThree[rankIndex]
-                let height: CGFloat = rankIndex == 0 ? 110 : (rankIndex == 1 ? 84 : 66)
+                let height: CGFloat = rankIndex == 0 ? 82 : (rankIndex == 1 ? 68 : 56)
                 let medalColor: Color = rankIndex == 0 ? .yellow : (rankIndex == 1 ? .gray : .orange)
 
                 VStack(spacing: 6) {
@@ -171,10 +171,16 @@ public struct LeaderboardView: View {
                         RoundedRectangle(cornerRadius: 14, style: .continuous)
                             .fill(medalColor.opacity(0.25))
                             .frame(height: height)
-                        Text("#\(rankIndex + 1)")
-                            .font(.headline.bold())
-                            .foregroundStyle(medalColor == .yellow ? .orange : medalColor)
-                            .padding(.top, 10)
+                        VStack(spacing: 4) {
+                            Text("#\(rankIndex + 1)")
+                                .font(.headline.bold())
+                            Text(metricDisplay(for: member))
+                                .font(.caption2.bold().monospacedDigit())
+                            Label("\(member.currentStreak)d", systemImage: "flame.fill")
+                                .font(.caption2.bold())
+                        }
+                        .foregroundStyle(medalColor == .yellow ? .orange : medalColor)
+                        .padding(.top, 8)
                     }
                 }
                 .frame(maxWidth: .infinity)

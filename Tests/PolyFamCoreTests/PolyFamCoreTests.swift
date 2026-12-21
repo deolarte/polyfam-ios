@@ -78,6 +78,49 @@ final class PolyFamCoreTests: XCTestCase {
         }
     }
 
+    func testXPEventLedgerKeepsTotalDailyAndWeeklyInSync() throws {
+        let container = try PolyFamSchema.makeModelContainer(inMemory: true)
+        let repo = PolyFamRepository(context: container.mainContext)
+        try repo.seedIfNeeded()
+        let member = try XCTUnwrap(try repo.fetchFamilyMembers().first)
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+        _ = try repo.gamification.awardXP(.listenFullCard, to: member, now: now)
+        _ = try repo.gamification.awardXP(.recordToisanPronunciation, to: member, now: now)
+
+        XCTAssertEqual(member.totalXP, 30)
+        XCTAssertEqual(repo.gamification.currentDailyXP(for: member, now: now), member.totalXP)
+        XCTAssertEqual(repo.gamification.currentWeeklyXP(for: member, now: now), member.totalXP)
+        XCTAssertEqual(try repo.fetchXPEvents(for: member).map(\.points).reduce(0, +), member.totalXP)
+    }
+
+    func testLeaderboardTieBreaksByMasteredThenStreak() throws {
+        let container = try PolyFamSchema.makeModelContainer(inMemory: true)
+        let context = container.mainContext
+        let first = FamilyMember(name: "Parent 1", currentStreak: 2)
+        let second = FamilyMember(name: "Parent 2", currentStreak: 7)
+        let third = FamilyMember(name: "Little Learner", currentStreak: 1)
+        context.insert(first)
+        context.insert(second)
+        context.insert(third)
+
+        let ranked = GamificationEngine.rankMembers(
+            [first, second, third],
+            primaryScore: { _ in 100 },
+            wordsMastered: { member in member.id == first.id ? 1 : (member.id == second.id ? 2 : 2) }
+        )
+        XCTAssertEqual(ranked.map(\.name), ["Parent 2", "Little Learner", "Parent 1"])
+    }
+
+    func testSeedArtworkHasUniqueAuditedFallbacks() throws {
+        XCTAssertEqual(SeedData.cards.count, 152)
+        let emojis = SeedData.cards.map(\.emoji)
+        XCTAssertEqual(Set(emojis).count, emojis.count)
+        let bbq = try XCTUnwrap(SeedData.cards.first(where: { $0.id == "food-bbq-pork-bun" }))
+        XCTAssertEqual(bbq.emoji, "🥮")
+        XCTAssertNotEqual(bbq.emoji, "🥯")
+    }
+
     func testManifestDecoding() throws {
         let json = """
         {

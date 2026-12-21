@@ -112,7 +112,12 @@ public final class AuthManager {
         case .failure(let error):
             let nsError = error as NSError
             if nsError.code != ASAuthorizationError.canceled.rawValue {
-                lastAuthError = error.localizedDescription
+                if nsError.domain == ASAuthorizationError.errorDomain,
+                   nsError.code == 1000 {
+                    lastAuthError = "Apple sign-in is unavailable for this build. You can continue locally; enable the Apple Sign In capability before shipping."
+                } else {
+                    lastAuthError = "Apple sign-in could not be completed. You can continue locally and try again later."
+                }
             }
         }
     }

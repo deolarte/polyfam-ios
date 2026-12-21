@@ -1,0 +1,38 @@
+name: Build media packs
+
+on:
+  workflow_dispatch:
+    inputs:
+      budget_model:
+        description: Use the lower-cost Gemini image model
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  build-packs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install image pipeline dependencies
+        run: pip install pillow google-genai
+      - name: Generate and package artwork
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: >-
+          python scripts/generate_pack_art.py
+          ${{ inputs.budget_model && '--budget-model' || '' }}
+      - name: Publish packs-latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete packs-latest --yes || true
+          gh release create packs-latest dist/media-packs/* \
+            --title "PolyFam media packs" \
+            --notes "Generated artwork packs for the offline curriculum."

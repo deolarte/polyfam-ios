@@ -4,16 +4,26 @@ import SwiftUI
 
 @MainActor
 public final class AppCoordinator: ObservableObject {
+    public enum AppTab: Hashable {
+        case study
+        case family
+        case packs
+    }
+
     @Published public var selectedMember: FamilyMember?
     @Published public var isChildModeActive: Bool = false
     @Published public var manifestURLString: String
     @Published public var activeXPToast: XPToastPayload?
+    @Published public var selectedTab: AppTab = .study
+    @Published public var requestedStudyTopicID: String?
 
     public let repository: PolyFamRepository
     public let packManager: PackDownloadManager
     public let audioService: AudioService
     public let cloudKitAssets: CloudKitAssetSyncService
     public let authManager: AuthManager
+
+    public static let defaultManifestURL = "https://github.com/deolarte/polyfam-ios/releases/download/packs-latest/manifest.json"
 
     public var toisanEnabled: Bool {
         get { selectedMember?.showToisan ?? true }
@@ -55,7 +65,7 @@ public final class AppCoordinator: ObservableObject {
         self.cloudKitAssets = cloudKitAssets ?? CloudKitAssetSyncService()
         self.authManager = authManager ?? AuthManager()
         let configuredURL = Bundle.main.object(forInfoDictionaryKey: "POLYFAM_MANIFEST_URL") as? String
-        self.manifestURLString = configuredURL ?? "https://example.com/polyfam-packs/manifest.json"
+        self.manifestURLString = configuredURL.flatMap { $0.isEmpty ? nil : $0 } ?? Self.defaultManifestURL
     }
 
     public func bootstrap() {
@@ -65,7 +75,7 @@ public final class AppCoordinator: ObservableObject {
                 selectedMember = try repository.fetchFamilyMembers().first
             }
         } catch {
-            print("Multilingual bootstrap error: \(error.localizedDescription)")
+            print("PolyFam bootstrap error: \(error.localizedDescription)")
         }
 
         Task {
@@ -95,6 +105,11 @@ public final class AppCoordinator: ObservableObject {
                 }
             }
         }
+    }
+
+    public func openTopic(_ topicID: String) {
+        requestedStudyTopicID = topicID
+        selectedTab = .study
     }
 }
 

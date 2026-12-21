@@ -15,3 +15,9 @@
 4. **Verification:**
    - Run `swift test` after any change to `Sources/PolyFamCore/` or `Tests/PolyFamCoreTests/`.
    - Run `xcodegen generate` and verify `project.yml` stays valid when adding/removing files in `PolyFamApp/`.
+
+5. **HD Media Packs:**
+   - Trigger `.github/workflows/build-media-packs.yml` manually from GitHub Actions.
+   - Configure the repository secret `GEMINI_API_KEY` before running the workflow.
+   - Use the workflow's budget-model input when a lower-cost Gemini image pass is desired.
+   - Keep `dist/media-packs/`, `.webp`, and `.zip` outputs out of Git; they are published to the `packs-latest` GitHub Release.

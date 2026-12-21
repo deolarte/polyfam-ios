@@ -22,6 +22,7 @@ public struct FlashcardStudyView: View {
     @State private var shuffledOrder: [String] = []
     @State private var currentIndex: Int = 0
     @State private var isFlipped: Bool = false
+    @State private var showAllLanguages: Bool = false
     @State private var dragOffset: CGFloat = 0
     @State private var recordingCardId: String? = nil
     @State private var showProfileSettings: Bool = false
@@ -67,6 +68,17 @@ public struct FlashcardStudyView: View {
             if let member = coordinator.selectedMember {
                 ProfileEditorSheet(coordinator: coordinator, memberToEdit: member)
             }
+        }
+        .onAppear {
+            if let topicID = coordinator.requestedStudyTopicID {
+                selectTopic(topicID)
+                coordinator.requestedStudyTopicID = nil
+            }
+        }
+        .onChange(of: coordinator.requestedStudyTopicID) { _, topicID in
+            guard let topicID else { return }
+            selectTopic(topicID)
+            coordinator.requestedStudyTopicID = nil
         }
     }
 
@@ -166,6 +178,13 @@ public struct FlashcardStudyView: View {
         }
         .padding(.horizontal)
 
+        Picker("Card Language Display", selection: $showAllLanguages) {
+            Text("Recall Flip").tag(false)
+            Text("Show All Languages").tag(true)
+        }
+        .pickerStyle(.segmented)
+        .padding(.horizontal)
+
         if let card = currentCard {
             let isMastered = coordinator.selectedMember.map {
                 coordinator.repository.isCardMastered(member: $0, card: card)
@@ -175,6 +194,7 @@ public struct FlashcardStudyView: View {
                 card: card,
                 coordinator: coordinator,
                 isFlipped: $isFlipped,
+                showAllLanguages: showAllLanguages,
                 isMastered: isMastered,
                 isRecordingThisCard: recordingCardId == card.id,
                 onSpeak: { text, code in
@@ -360,6 +380,7 @@ private struct FlippableFlashcardView: View {
     let card: Flashcard
     @ObservedObject var coordinator: AppCoordinator
     @Binding var isFlipped: Bool
+    let showAllLanguages: Bool
     let isMastered: Bool
     let isRecordingThisCard: Bool
     let onSpeak: (String, String) -> Void
@@ -370,7 +391,9 @@ private struct FlippableFlashcardView: View {
     var body: some View {
         VStack(spacing: 14) {
             ZStack {
-                if !isFlipped {
+                if showAllLanguages {
+                    fullRevealBackView
+                } else if !isFlipped {
                     recallFrontView
                         .transition(.opacity)
                 } else {
@@ -379,7 +402,7 @@ private struct FlippableFlashcardView: View {
                         .transition(.opacity)
                 }
             }
-            .rotation3DEffect(.degrees(isFlipped ? 180 : 0), axis: (x: 0, y: 1, z: 0))
+            .rotation3DEffect(.degrees(showAllLanguages ? 0 : (isFlipped ? 180 : 0)), axis: (x: 0, y: 1, z: 0))
             .animation(.spring(response: 0.45, dampingFraction: 0.8), value: isFlipped)
             .onTapGesture {
                 withAnimation {
@@ -393,7 +416,7 @@ private struct FlippableFlashcardView: View {
                         isFlipped.toggle()
                     }
                 } label: {
-                    Label(isFlipped ? "Recall Mode" : "Reveal All 4 Languages", systemImage: "arrow.triangle.2.circlepath")
+                    Label(showAllLanguages ? "Recall Flip" : (isFlipped ? "Recall Mode" : "Reveal All 4 Languages"), systemImage: "arrow.triangle.2.circlepath")
                         .font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity)
                 }

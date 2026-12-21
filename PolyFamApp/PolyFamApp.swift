@@ -81,23 +81,30 @@ private struct RootContentView: View {
 private struct MainTabView: View {
     @ObservedObject var coordinator: AppCoordinator
     let onSwitchProfile: () -> Void
+    @State private var selectedTab: AppCoordinator.AppTab = .study
 
     var body: some View {
-        TabView {
+        TabView(selection: $selectedTab) {
             FlashcardStudyView(coordinator: coordinator, onSwitchProfile: onSwitchProfile)
                 .tabItem {
                     Label("Study", systemImage: "rectangle.stack.fill")
                 }
+                .tag(AppCoordinator.AppTab.study)
 
             LeaderboardView(coordinator: coordinator)
                 .tabItem {
                     Label("Family", systemImage: "trophy.fill")
                 }
+                .tag(AppCoordinator.AppTab.family)
 
             OfflinePacksView(coordinator: coordinator)
                 .tabItem {
                     Label("Packs", systemImage: "arrow.down.circle.fill")
                 }
+                .tag(AppCoordinator.AppTab.packs)
         }
+        .onAppear { selectedTab = coordinator.selectedTab }
+        .onChange(of: selectedTab) { _, newValue in coordinator.selectedTab = newValue }
+        .onChange(of: coordinator.selectedTab) { _, newValue in selectedTab = newValue }
     }
 }

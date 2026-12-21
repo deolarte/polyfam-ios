@@ -37,7 +37,8 @@ public struct CardArtworkView: View {
                 .frame(width: size * 0.65, height: size * 0.65)
                 .offset(x: size * 0.3, y: size * 0.2)
 
-            if let imageURL = packManager.localMediaURL(topicId: card.topicId, assetName: "images/\(card.imageAssetName)"),
+            if let imageURL = packManager.localMediaURL(topicId: card.topicId, assetName: "images/\(card.id).webp")
+                ?? packManager.localMediaURL(topicId: card.topicId, assetName: "images/\(card.imageAssetName)"),
                let uiImage = UIImage(contentsOfFile: imageURL.path) {
                 Image(uiImage: uiImage)
                     .resizable()

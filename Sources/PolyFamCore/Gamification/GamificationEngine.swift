@@ -34,6 +34,15 @@ public enum XPAction: Sendable, Equatable {
             return "Quiz Complete (\(correct)/\(total))"
         }
     }
+
+    public var storageKey: String {
+        switch self {
+        case .listenFullCard: return "listen-full-card"
+        case .recordToisanPronunciation: return "record-toisan-pronunciation"
+        case .masterWord: return "master-word"
+        case .completeQuiz: return "complete-quiz"
+        }
+    }
 }
 
 public enum QuizLanguage: String, CaseIterable, Sendable {
@@ -111,6 +120,14 @@ public final class GamificationEngine {
         member.dailyXPEarned += points
         member.weeklyXPEarned += points
         member.lastActiveDate = now
+
+        context.insert(XPEvent(
+            memberId: member.id,
+            points: points,
+            actionRaw: action.storageKey,
+            occurredAt: now,
+            member: member
+        ))
 
         switch action {
         case .recordToisanPronunciation:
@@ -213,6 +230,27 @@ public final class GamificationEngine {
             let choices = ([target] + distractors).shuffled()
             let language = languages[index % languages.count]
             return QuizQuestion(targetCard: target, language: language, choices: choices)
+        }
+    }
+
+    /// Stable leaderboard ordering: primary metric first, then mastered words,
+    /// then streak, then all-time XP for a deterministic final order.
+    public static func rankMembers(
+        _ members: [FamilyMember],
+        primaryScore: (FamilyMember) -> Int,
+        wordsMastered: (FamilyMember) -> Int
+    ) -> [FamilyMember] {
+        members.sorted { lhs, rhs in
+            let leftPrimary = primaryScore(lhs)
+            let rightPrimary = primaryScore(rhs)
+            if leftPrimary != rightPrimary { return leftPrimary > rightPrimary }
+
+            let leftMastered = wordsMastered(lhs)
+            let rightMastered = wordsMastered(rhs)
+            if leftMastered != rightMastered { return leftMastered > rightMastered }
+            if lhs.currentStreak != rhs.currentStreak { return lhs.currentStreak > rhs.currentStreak }
+            if lhs.xpPoints != rhs.xpPoints { return lhs.xpPoints > rhs.xpPoints }
+            return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
         }
     }
 

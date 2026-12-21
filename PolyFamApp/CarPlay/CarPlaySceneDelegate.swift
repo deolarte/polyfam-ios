@@ -74,7 +74,7 @@ public final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationScene
         }
 
         let section = CPListSection(items: items)
-        return CPListTemplate(title: "Multilingual Commute", sections: [section])
+        return CPListTemplate(title: "PolyFam Commute", sections: [section])
     }
 
     private func startTopicLoop(topicId: String?, title: String) {

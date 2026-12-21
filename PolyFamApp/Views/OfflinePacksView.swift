@@ -6,6 +6,8 @@ public struct OfflinePacksView: View {
     @ObservedObject var coordinator: AppCoordinator
     @ObservedObject private var packManager: PackDownloadManager
     @Query(sort: \Topic.sortOrder) private var localTopics: [Topic]
+    @Query(sort: \Flashcard.englishText) private var localCards: [Flashcard]
+    @State private var showAdvancedSource = false
 
     public init(coordinator: AppCoordinator) {
         self.coordinator = coordinator
@@ -26,10 +28,11 @@ public struct OfflinePacksView: View {
                     }
                 }
 
-                Section("Manifest Source (GitHub Releases / R2)") {
-                    TextField("Manifest URL", text: $coordinator.manifestURLString)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
+                Section("Manifest Source") {
+                    Text(coordinator.manifestURLString)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
 
                     Button {
                         Task {
@@ -49,6 +52,12 @@ public struct OfflinePacksView: View {
                         Text(error)
                             .font(.caption)
                             .foregroundStyle(.red)
+                    }
+
+                    DisclosureGroup("Advanced Source", isExpanded: $showAdvancedSource) {
+                        TextField("Custom manifest URL", text: $coordinator.manifestURLString)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
                     }
                 }
 
@@ -79,18 +88,35 @@ public struct OfflinePacksView: View {
 
                 Section("Installed Offline Topics") {
                     ForEach(localTopics.filter(\.isDownloadedOffline)) { topic in
-                        let bytes = packManager.localPackDiskBytes(for: topic.id)
-                        HStack {
-                            Label(topic.title, systemImage: topic.iconName)
-                            Spacer()
-                            Text(bytes > 0 ? ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file) : "Built-in Seed")
+                        let cards = localCards.filter { $0.topicId == topic.id }
+                        let recorded = cards.filter { $0.toisanAudioFilename != nil }.count
+                        Button {
+                            coordinator.openTopic(topic.id)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack {
+                                    Label(topic.title, systemImage: topic.iconName)
+                                        .font(.headline)
+                                    Spacer()
+                                    Image(systemName: "chevron.right")
+                                        .font(.caption.bold())
+                                        .foregroundStyle(.secondary)
+                                }
+                                HStack(spacing: 12) {
+                                    Text("\(cards.count) cards")
+                                    Text("\(recorded)/\(cards.count) recorded")
+                                    Text(packManager.installedPackSizeLabel(for: topic.id))
+                                }
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
+                            }
                         }
+                        .buttonStyle(.plain)
                     }
                 }
             }
             .navigationTitle("Offline Packs")
+            .contentMargins(.bottom, 90, for: .scrollContent)
         }
     }
 }

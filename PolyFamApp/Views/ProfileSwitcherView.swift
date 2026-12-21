@@ -20,7 +20,7 @@ public struct ProfileSwitcherView: View {
         NavigationStack {
             VStack(spacing: 20) {
                 VStack(spacing: 8) {
-                    Text("Multilingual")
+                        Text("PolyFam")
                         .font(.largeTitle.bold())
                     Text("Choose who is learning today")
                         .font(.subheadline)
@@ -52,7 +52,7 @@ public struct ProfileSwitcherView: View {
                                             .font(.caption)
                                             .foregroundStyle(.secondary)
                                         HStack(spacing: 8) {
-                                            Label("\(member.xpPoints)", systemImage: "star.fill")
+                            Label("\(coordinator.repository.gamification.currentWeeklyXP(for: member))", systemImage: "star.fill")
                                             Label("\(member.currentStreak)d", systemImage: "flame.fill")
                                         }
                                         .font(.caption2.bold())
@@ -112,9 +112,19 @@ public struct ProfileSwitcherView: View {
                     }
 
                     if let authError = coordinator.authManager.lastAuthError {
-                        Text(authError)
-                            .font(.caption)
-                            .foregroundStyle(.red)
+                        VStack(alignment: .leading, spacing: 8) {
+                            Label(authError, systemImage: "exclamationmark.triangle.fill")
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(.orange)
+                            Button("Continue Locally") {
+                                onContinue()
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(.indigo)
+                        }
+                        .padding(12)
+                        .frame(maxWidth: 320, alignment: .leading)
+                        .background(RoundedRectangle(cornerRadius: 12).fill(Color.orange.opacity(0.10)))
                     }
 
                     Button {

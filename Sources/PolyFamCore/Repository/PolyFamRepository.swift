@@ -81,6 +81,7 @@ public final class PolyFamRepository {
         }
 
         try context.save()
+        try reconcileLegacyXPIfNeeded(for: existingMembers)
     }
 
     // MARK: - Family Members
@@ -90,6 +91,35 @@ public final class PolyFamRepository {
             sortBy: [SortDescriptor(\.xpPoints, order: .reverse), SortDescriptor(\.name)]
         )
         return try context.fetch(descriptor)
+    }
+
+    public func fetchXPEvents(for member: FamilyMember) throws -> [XPEvent] {
+        let memberID = member.id
+        let descriptor = FetchDescriptor<XPEvent>(
+            predicate: #Predicate { $0.memberId == memberID },
+            sortBy: [SortDescriptor(\.occurredAt)]
+        )
+        return try context.fetch(descriptor)
+    }
+
+    private func reconcileLegacyXPIfNeeded(for members: [FamilyMember]) throws {
+        for member in members where member.xpPoints > 0 {
+            let events = try fetchXPEvents(for: member)
+            guard events.isEmpty else { continue }
+            let now = Date()
+            member.dailyXPEarned = member.xpPoints
+            member.dailyXPDate = now
+            member.weeklyXPEarned = member.xpPoints
+            member.weeklyXPStartDate = now
+            context.insert(XPEvent(
+                memberId: member.id,
+                points: member.xpPoints,
+                actionRaw: "legacy-total",
+                occurredAt: member.lastActiveDate,
+                member: member
+            ))
+        }
+        try context.save()
     }
 
     public func addFamilyMember(
