@@ -15,7 +15,10 @@ let package = Package(
     ],
     targets: [
         .target(
-            name: "PolyFamCore"
+            name: "PolyFamCore",
+            resources: [
+                .process("Resources")
+            ]
         ),
         .testTarget(
             name: "PolyFamCoreTests",

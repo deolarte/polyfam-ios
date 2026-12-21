@@ -38,17 +38,41 @@ private struct RootContentView: View {
     @State private var showProfilePicker: Bool = true
 
     var body: some View {
-        Group {
-            if coordinator.isChildModeActive, let member = coordinator.selectedMember {
-                ChildModeView(coordinator: coordinator, member: member)
-            } else if showProfilePicker || coordinator.selectedMember == nil {
-                ProfileSwitcherView(coordinator: coordinator) {
-                    showProfilePicker = false
+        ZStack(alignment: .top) {
+            Group {
+                if coordinator.isChildModeActive, let member = coordinator.selectedMember {
+                    ChildModeView(coordinator: coordinator, member: member)
+                } else if showProfilePicker || coordinator.selectedMember == nil {
+                    ProfileSwitcherView(coordinator: coordinator) {
+                        showProfilePicker = false
+                    }
+                } else {
+                    MainTabView(coordinator: coordinator, onSwitchProfile: {
+                        showProfilePicker = true
+                    })
                 }
-            } else {
-                MainTabView(coordinator: coordinator, onSwitchProfile: {
-                    showProfilePicker = true
-                })
+            }
+
+            if let toast = coordinator.activeXPToast {
+                HStack(spacing: 8) {
+                    Image(systemName: "star.fill")
+                        .foregroundStyle(.yellow)
+                    Text("+\(toast.xp) XP")
+                        .font(.subheadline.bold())
+                    Text("· \(toast.label)")
+                        .font(.caption.weight(.medium))
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .background(
+                    Capsule()
+                        .fill(Color.indigo.gradient)
+                        .shadow(color: .black.opacity(0.2), radius: 8, y: 4)
+                )
+                .padding(.top, 8)
+                .transition(.move(edge: .top).combined(with: .opacity))
+                .zIndex(100)
             }
         }
     }

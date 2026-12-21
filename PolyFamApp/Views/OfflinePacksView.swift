@@ -15,8 +15,15 @@ public struct OfflinePacksView: View {
     public var body: some View {
         NavigationStack {
             List {
-                Section("Language Preferences") {
+                Section("Language & Sync Preferences") {
                     Toggle("Enable Toisan (Taishanese)", isOn: $coordinator.toisanEnabled)
+                    Toggle("Show IPA & Phonetics", isOn: $coordinator.showPhonetics)
+                    Toggle("Auto-Play Audio on New Card", isOn: $coordinator.autoPlayAudio)
+                    HStack {
+                        Text("iCloud Sync Status")
+                        Spacer()
+                        SyncStatusPill(status: coordinator.authManager.syncStatus)
+                    }
                 }
 
                 Section("Manifest Source (GitHub Releases / R2)") {

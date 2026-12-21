@@ -3,6 +3,12 @@ import SwiftData
 import SwiftUI
 import UIKit
 
+private enum StudyMode: String, CaseIterable {
+    case flashcards = "Flashcards"
+    case quiz = "Audio Quiz"
+    case child = "Child Mode"
+}
+
 public struct FlashcardStudyView: View {
     @ObservedObject var coordinator: AppCoordinator
     let onSwitchProfile: () -> Void
@@ -11,10 +17,14 @@ public struct FlashcardStudyView: View {
     @Query(sort: \Topic.sortOrder) private var topics: [Topic]
     @Query(sort: \Flashcard.englishText) private var allCards: [Flashcard]
 
+    @State private var selectedMode: StudyMode = .flashcards
     @State private var selectedTopicId: String? = nil
     @State private var shuffledOrder: [String] = []
     @State private var currentIndex: Int = 0
+    @State private var isFlipped: Bool = false
+    @State private var dragOffset: CGFloat = 0
     @State private var recordingCardId: String? = nil
+    @State private var showProfileSettings: Bool = false
 
     public init(coordinator: AppCoordinator, onSwitchProfile: @escaping () -> Void) {
         self.coordinator = coordinator
@@ -53,6 +63,11 @@ public struct FlashcardStudyView: View {
                 }
             }
         }
+        .sheet(isPresented: $showProfileSettings) {
+            if let member = coordinator.selectedMember {
+                ProfileEditorSheet(coordinator: coordinator, memberToEdit: member)
+            }
+        }
     }
 
     private var topicSidebar: some View {
@@ -78,85 +93,29 @@ public struct FlashcardStudyView: View {
 
     private var studyDetail: some View {
         ScrollView {
-            VStack(spacing: 18) {
+            VStack(spacing: 16) {
+                Picker("Study Mode", selection: $selectedMode) {
+                    ForEach(StudyMode.allCases, id: \.self) { mode in
+                        Text(mode.rawValue).tag(mode)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal)
+                .onChange(of: selectedMode) { _, newValue in
+                    if newValue == .child {
+                        coordinator.isChildModeActive = true
+                        selectedMode = .flashcards
+                    }
+                }
+
                 if horizontalSizeClass != .regular {
                     topicPickerStrip
                 }
 
-                HStack(spacing: 12) {
-                    Button {
-                        shuffleCards()
-                    } label: {
-                        Label("Random Shuffle", systemImage: "shuffle")
-                            .font(.headline)
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(.indigo)
-
-                    if let card = currentCard {
-                        Button {
-                            coordinator.audioService.playAllLanguages(
-                                for: card,
-                                includeToisan: coordinator.toisanEnabled,
-                                packManager: coordinator.packManager
-                            )
-                            markPracticed(card)
-                        } label: {
-                            Label("Play All", systemImage: "play.circle.fill")
-                                .font(.headline)
-                        }
-                        .buttonStyle(.bordered)
-                    }
-                }
-                .padding(.horizontal)
-
-                if let card = currentCard {
-                    FlashcardCardView(
-                        card: card,
-                        coordinator: coordinator,
-                        isRecordingThisCard: recordingCardId == card.id,
-                        onSpeak: { text, code in
-                            coordinator.audioService.speak(text: text, languageCode: code)
-                            markPracticed(card)
-                        },
-                        onPlayToisan: {
-                            coordinator.audioService.playToisan(card: card, packManager: coordinator.packManager)
-                            markPracticed(card)
-                        },
-                        onToggleRecordToisan: {
-                            toggleToisanRecording(for: card)
-                        }
-                    )
-                    .padding(.horizontal)
-
-                    HStack(spacing: 24) {
-                        Button {
-                            withAnimation {
-                                currentIndex = max(0, currentIndex - 1)
-                            }
-                        } label: {
-                            Label("Previous", systemImage: "chevron.left")
-                        }
-                        .disabled(currentIndex == 0)
-
-                        Text("\(min(currentIndex + 1, filteredCards.count)) / \(filteredCards.count)")
-                            .font(.subheadline.monospacedDigit())
-                            .foregroundStyle(.secondary)
-
-                        Button {
-                            withAnimation {
-                                currentIndex = min(filteredCards.count - 1, currentIndex + 1)
-                            }
-                        } label: {
-                            Label("Next", systemImage: "chevron.right")
-                        }
-                        .disabled(currentIndex >= filteredCards.count - 1)
-                    }
-                    .buttonStyle(.bordered)
-                    .padding(.bottom, 16)
+                if selectedMode == .quiz {
+                    AudioQuizView(coordinator: coordinator, cards: filteredCards)
                 } else {
-                    ContentUnavailableView("No Flashcards", systemImage: "rectangle.stack", description: Text("Download a language pack or select another topic."))
+                    flashcardsContent
                 }
             }
             .padding(.top, 8)
@@ -164,18 +123,120 @@ public struct FlashcardStudyView: View {
         .navigationTitle(coordinator.selectedMember?.name ?? "Study")
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
-                Button(action: onSwitchProfile) {
-                    Text(coordinator.selectedMember?.avatarEmoji ?? "👤")
-                        .font(.title3)
+                HStack(spacing: 8) {
+                    Button(action: onSwitchProfile) {
+                        Text(coordinator.selectedMember?.avatarEmoji ?? "👤")
+                            .font(.title3)
+                    }
+                    SyncStatusPill(status: coordinator.authManager.syncStatus)
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
-                    coordinator.isChildModeActive = true
+                    showProfileSettings = true
                 } label: {
-                    Label("Child Mode", systemImage: "face.smiling.fill")
+                    Image(systemName: "gearshape.fill")
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private var flashcardsContent: some View {
+        HStack(spacing: 12) {
+            Button {
+                shuffleCards()
+            } label: {
+                Label("Shuffle", systemImage: "shuffle")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(.indigo)
+
+            if let card = currentCard {
+                Button {
+                    playFullCard(card)
+                } label: {
+                    Label("Play All (+5 XP)", systemImage: "play.circle.fill")
+                        .font(.subheadline.weight(.semibold))
+                }
+                .buttonStyle(.bordered)
+            }
+        }
+        .padding(.horizontal)
+
+        if let card = currentCard {
+            let isMastered = coordinator.selectedMember.map {
+                coordinator.repository.isCardMastered(member: $0, card: card)
+            } ?? false
+
+            FlippableFlashcardView(
+                card: card,
+                coordinator: coordinator,
+                isFlipped: $isFlipped,
+                isMastered: isMastered,
+                isRecordingThisCard: recordingCardId == card.id,
+                onSpeak: { text, code in
+                    coordinator.audioService.speak(text: text, languageCode: code)
+                },
+                onPlayToisan: {
+                    coordinator.audioService.playToisan(card: card, packManager: coordinator.packManager)
+                },
+                onToggleRecordToisan: {
+                    toggleToisanRecording(for: card)
+                },
+                onMarkMastered: {
+                    markMastered(card)
+                }
+            )
+            .offset(x: dragOffset)
+            .rotationEffect(.degrees(Double(dragOffset / 28)))
+            .gesture(
+                DragGesture()
+                    .onChanged { value in
+                        dragOffset = value.translation.width
+                    }
+                    .onEnded { value in
+                        if value.translation.width < -75 {
+                            goToNextCard()
+                        } else if value.translation.width > 75 {
+                            goToPreviousCard()
+                        }
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) {
+                            dragOffset = 0
+                        }
+                    }
+            )
+            .padding(.horizontal)
+
+            HStack(spacing: 24) {
+                Button {
+                    goToPreviousCard()
+                } label: {
+                    Label("Previous", systemImage: "chevron.left")
+                }
+                .disabled(currentIndex == 0)
+
+                Text("\(min(currentIndex + 1, filteredCards.count)) / \(filteredCards.count)")
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundStyle(.secondary)
+
+                Button {
+                    goToNextCard()
+                } label: {
+                    Label("Next", systemImage: "chevron.right")
+                }
+                .disabled(currentIndex >= filteredCards.count - 1)
+            }
+            .buttonStyle(.bordered)
+            .padding(.bottom, 16)
+        } else {
+            ContentUnavailableView(
+                "No Flashcards",
+                systemImage: "rectangle.stack",
+                description: Text("Download a language pack or select another topic.")
+            )
         }
     }
 
@@ -210,6 +271,7 @@ public struct FlashcardStudyView: View {
         selectedTopicId = id
         shuffledOrder = []
         currentIndex = 0
+        isFlipped = false
     }
 
     private func shuffleCards() {
@@ -219,17 +281,65 @@ public struct FlashcardStudyView: View {
             .shuffled()
         shuffledOrder = ids
         currentIndex = 0
+        isFlipped = false
     }
 
-    private func markPracticed(_ card: Flashcard) {
-        guard let member = coordinator.selectedMember else { return }
-        try? coordinator.repository.recordPractice(member: member, card: card)
+    private func goToNextCard() {
+        guard currentIndex < filteredCards.count - 1 else { return }
+        withAnimation(.easeInOut(duration: 0.2)) {
+            currentIndex += 1
+            isFlipped = false
+        }
+        autoPlayIfEnabled()
+    }
+
+    private func goToPreviousCard() {
+        guard currentIndex > 0 else { return }
+        withAnimation(.easeInOut(duration: 0.2)) {
+            currentIndex -= 1
+            isFlipped = false
+        }
+        autoPlayIfEnabled()
+    }
+
+    private func autoPlayIfEnabled() {
+        guard coordinator.autoPlayAudio, let card = currentCard else { return }
+        coordinator.audioService.playAllLanguages(
+            for: card,
+            includeToisan: coordinator.toisanEnabled,
+            packManager: coordinator.packManager
+        )
+    }
+
+    private func playFullCard(_ card: Flashcard) {
+        coordinator.audioService.playAllLanguages(
+            for: card,
+            includeToisan: coordinator.toisanEnabled,
+            packManager: coordinator.packManager
+        )
+        if let member = coordinator.selectedMember,
+           let xp = try? coordinator.repository.recordPractice(member: member, card: card, markMastered: false) {
+            coordinator.showXPToast(xp: xp, label: "Listened to Card")
+        }
+    }
+
+    private func markMastered(_ card: Flashcard) {
+        let generator = UINotificationFeedbackGenerator()
+        generator.notificationOccurred(.success)
+        if let member = coordinator.selectedMember,
+           let xp = try? coordinator.repository.recordPractice(member: member, card: card, markMastered: true) {
+            coordinator.showXPToast(xp: xp, label: "Word Mastered!")
+        }
     }
 
     private func toggleToisanRecording(for card: Flashcard) {
         if recordingCardId == card.id {
             if let recordedURL = coordinator.audioService.stopToisanRecording() {
                 try? coordinator.repository.updateToisanRecording(card: card, filename: recordedURL.lastPathComponent)
+                if let member = coordinator.selectedMember,
+                   let xp = try? coordinator.repository.gamification.awardXP(.recordToisanPronunciation, to: member) {
+                    coordinator.showXPToast(xp: xp, label: "Toisan Recorded")
+                }
                 Task {
                     await coordinator.cloudKitAssets.uploadRecording(cardId: card.id, fileURL: recordedURL)
                 }
@@ -246,20 +356,100 @@ public struct FlashcardStudyView: View {
     }
 }
 
-private struct FlashcardCardView: View {
+private struct FlippableFlashcardView: View {
     let card: Flashcard
     @ObservedObject var coordinator: AppCoordinator
+    @Binding var isFlipped: Bool
+    let isMastered: Bool
     let isRecordingThisCard: Bool
     let onSpeak: (String, String) -> Void
     let onPlayToisan: () -> Void
     let onToggleRecordToisan: () -> Void
+    let onMarkMastered: () -> Void
 
     var body: some View {
-        VStack(spacing: 16) {
-            cardVisual
-                .frame(height: 180)
-                .frame(maxWidth: .infinity)
-                .background(RoundedRectangle(cornerRadius: 20).fill(Color(.tertiarySystemBackground)))
+        VStack(spacing: 14) {
+            ZStack {
+                if !isFlipped {
+                    recallFrontView
+                        .transition(.opacity)
+                } else {
+                    fullRevealBackView
+                        .rotation3DEffect(.degrees(180), axis: (x: 0, y: 1, z: 0))
+                        .transition(.opacity)
+                }
+            }
+            .rotation3DEffect(.degrees(isFlipped ? 180 : 0), axis: (x: 0, y: 1, z: 0))
+            .animation(.spring(response: 0.45, dampingFraction: 0.8), value: isFlipped)
+            .onTapGesture {
+                withAnimation {
+                    isFlipped.toggle()
+                }
+            }
+
+            HStack(spacing: 12) {
+                Button {
+                    withAnimation {
+                        isFlipped.toggle()
+                    }
+                } label: {
+                    Label(isFlipped ? "Recall Mode" : "Reveal All 4 Languages", systemImage: "arrow.triangle.2.circlepath")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+
+                Button(action: onMarkMastered) {
+                    Label(isMastered ? "Mastered" : "Got It (+15 XP)", systemImage: isMastered ? "checkmark.seal.fill" : "checkmark.circle.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(isMastered ? .green : .teal)
+            }
+        }
+        .padding(18)
+        .background(
+            RoundedRectangle(cornerRadius: 24)
+                .fill(Color(.secondarySystemBackground))
+        )
+    }
+
+    private var recallFrontView: some View {
+        VStack(spacing: 18) {
+            CardArtworkView(card: card, packManager: coordinator.packManager, size: 220)
+
+            VStack(spacing: 6) {
+                Text(card.englishText)
+                    .font(.largeTitle.bold())
+                if coordinator.showPhonetics {
+                    Text(card.englishPhonetic)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            HStack(spacing: 12) {
+                Button {
+                    onSpeak(card.englishText, "en-US")
+                } label: {
+                    Label("Listen", systemImage: "speaker.wave.2.fill")
+                        .font(.subheadline.bold())
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(Color(hex: card.themeColorHex))
+
+                Text("Tap card to flip")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 8)
+    }
+
+    private var fullRevealBackView: some View {
+        VStack(spacing: 12) {
+            CardArtworkView(card: card, packManager: coordinator.packManager, size: 130)
 
             languageRow(
                 badge: "EN",
@@ -297,7 +487,7 @@ private struct FlashcardCardView: View {
 
                     Button(action: onToggleRecordToisan) {
                         Label(
-                            isRecordingThisCard ? "Stop & Save Toisan Recording" : "Record Toisan Audio",
+                            isRecordingThisCard ? "Stop & Save Toisan Recording" : "Record Toisan Audio (+25 XP)",
                             systemImage: isRecordingThisCard ? "stop.circle.fill" : "mic.circle.fill"
                         )
                         .font(.subheadline.weight(.semibold))
@@ -307,28 +497,6 @@ private struct FlashcardCardView: View {
                     .tint(isRecordingThisCard ? .red : .purple)
                 }
             }
-        }
-        .padding(18)
-        .background(
-            RoundedRectangle(cornerRadius: 24)
-                .fill(Color(.secondarySystemBackground))
-        )
-    }
-
-    @ViewBuilder
-    private var cardVisual: some View {
-        if let imageURL = coordinator.packManager.localMediaURL(topicId: card.topicId, assetName: "images/\(card.imageAssetName)"),
-           let uiImage = UIImage(contentsOfFile: imageURL.path) {
-            Image(uiImage: uiImage)
-                .resizable()
-                .scaledToFit()
-                .padding(12)
-        } else {
-            Image(systemName: card.imageAssetName)
-                .resizable()
-                .scaledToFit()
-                .foregroundStyle(.tint)
-                .padding(32)
         }
     }
 
@@ -350,9 +518,11 @@ private struct FlashcardCardView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(primary)
                     .font(.title3.bold())
-                Text(phonetic)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                if coordinator.showPhonetics {
+                    Text(phonetic)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
             }
 
             Spacer()

@@ -5,6 +5,7 @@ public enum SeedData {
         public let id: String
         public let title: String
         public let iconName: String
+        public let themeColorHex: String
         public let sortOrder: Int
     }
 
@@ -12,6 +13,8 @@ public enum SeedData {
         public let id: String
         public let topicId: String
         public let imageAssetName: String
+        public let emoji: String
+        public let themeColorHex: String
         public let englishText: String
         public let englishPhonetic: String
         public let spanishText: String
@@ -22,150 +25,62 @@ public enum SeedData {
         public let toisanPhonetic: String
     }
 
-    public static let defaultMembers: [(name: String, emoji: String, role: FamilyRole)] = [
-        ("Parent 1", "🦉", .adult),
-        ("Parent 2", "🦊", .adult),
-        ("Little Learner", "🐼", .child),
+    public static let defaultMembers: [(name: String, emoji: String, backgroundHex: String, role: FamilyRole)] = [
+        ("Parent 1", "🦉", "#4F46E5", .adult),
+        ("Parent 2", "🦊", "#EA580C", .adult),
+        ("Little Learner", "🐼", "#10B981", .child),
     ]
 
-    public static let topics: [SeedTopic] = [
-        SeedTopic(id: "animals", title: "Animals", iconName: "pawprint.fill", sortOrder: 1),
-        SeedTopic(id: "food", title: "Food", iconName: "fork.knife", sortOrder: 2),
-    ]
+    public static let bundledPacks: [PackBundlePayload] = loadBundledPacks()
 
-    public static let cards: [SeedCard] = [
-        // MARK: - Animals (5 cards)
-        SeedCard(
-            id: "animals-dog",
-            topicId: "animals",
-            imageAssetName: "dog.fill",
-            englishText: "Dog",
-            englishPhonetic: "/dɔːɡ/",
-            spanishText: "Perro",
-            spanishPhonetic: "PEH-rroh",
-            mandarinCharacters: "狗",
-            mandarinPinyin: "gǒu",
-            toisanCharacters: "狗",
-            toisanPhonetic: "geu2"
-        ),
-        SeedCard(
-            id: "animals-cat",
-            topicId: "animals",
-            imageAssetName: "cat.fill",
-            englishText: "Cat",
-            englishPhonetic: "/kæt/",
-            spanishText: "Gato",
-            spanishPhonetic: "GAH-toh",
-            mandarinCharacters: "猫",
-            mandarinPinyin: "māo",
-            toisanCharacters: "貓",
-            toisanPhonetic: "miau1"
-        ),
-        SeedCard(
-            id: "animals-bird",
-            topicId: "animals",
-            imageAssetName: "bird.fill",
-            englishText: "Bird",
-            englishPhonetic: "/bɜːrd/",
-            spanishText: "Pájaro",
-            spanishPhonetic: "PAH-hah-roh",
-            mandarinCharacters: "鸟",
-            mandarinPinyin: "niǎo",
-            toisanCharacters: "雀",
-            toisanPhonetic: "ziak3"
-        ),
-        SeedCard(
-            id: "animals-fish",
-            topicId: "animals",
-            imageAssetName: "fish.fill",
-            englishText: "Fish",
-            englishPhonetic: "/fɪʃ/",
-            spanishText: "Pez",
-            spanishPhonetic: "pehs",
-            mandarinCharacters: "鱼",
-            mandarinPinyin: "yú",
-            toisanCharacters: "魚",
-            toisanPhonetic: "ngui2"
-        ),
-        SeedCard(
-            id: "animals-bear",
-            topicId: "animals",
-            imageAssetName: "teddybear.fill",
-            englishText: "Bear",
-            englishPhonetic: "/bɛər/",
-            spanishText: "Oso",
-            spanishPhonetic: "OH-soh",
-            mandarinCharacters: "熊",
-            mandarinPinyin: "xióng",
-            toisanCharacters: "熊",
-            toisanPhonetic: "hung2"
-        ),
+    public static var topics: [SeedTopic] {
+        bundledPacks.enumerated().map { index, pack in
+            SeedTopic(
+                id: pack.topicId,
+                title: pack.title,
+                iconName: pack.iconName,
+                themeColorHex: pack.themeColor ?? "#4F46E5",
+                sortOrder: pack.sortOrder ?? (index + 1)
+            )
+        }
+    }
 
-        // MARK: - Food (5 cards)
-        SeedCard(
-            id: "food-apple",
-            topicId: "food",
-            imageAssetName: "apple.logo",
-            englishText: "Apple",
-            englishPhonetic: "/ˈæp.əl/",
-            spanishText: "Manzana",
-            spanishPhonetic: "mahn-SAH-nah",
-            mandarinCharacters: "苹果",
-            mandarinPinyin: "píngguǒ",
-            toisanCharacters: "蘋果",
-            toisanPhonetic: "peng2 guo2"
-        ),
-        SeedCard(
-            id: "food-rice",
-            topicId: "food",
-            imageAssetName: "takeoutbag.and.cup.and.straw.fill",
-            englishText: "Rice",
-            englishPhonetic: "/raɪs/",
-            spanishText: "Arroz",
-            spanishPhonetic: "ah-RROHS",
-            mandarinCharacters: "米饭",
-            mandarinPinyin: "mǐfàn",
-            toisanCharacters: "飯",
-            toisanPhonetic: "fan5"
-        ),
-        SeedCard(
-            id: "food-water",
-            topicId: "food",
-            imageAssetName: "drop.fill",
-            englishText: "Water",
-            englishPhonetic: "/ˈwɔː.tər/",
-            spanishText: "Agua",
-            spanishPhonetic: "AH-gwah",
-            mandarinCharacters: "水",
-            mandarinPinyin: "shuǐ",
-            toisanCharacters: "水",
-            toisanPhonetic: "sui2"
-        ),
-        SeedCard(
-            id: "food-milk",
-            topicId: "food",
-            imageAssetName: "cup.and.saucer.fill",
-            englishText: "Milk",
-            englishPhonetic: "/mɪlk/",
-            spanishText: "Leche",
-            spanishPhonetic: "LEH-cheh",
-            mandarinCharacters: "牛奶",
-            mandarinPinyin: "niúnǎi",
-            toisanCharacters: "奶",
-            toisanPhonetic: "nai1"
-        ),
-        SeedCard(
-            id: "food-bread",
-            topicId: "food",
-            imageAssetName: "birthday.cake.fill",
-            englishText: "Bread",
-            englishPhonetic: "/brɛd/",
-            spanishText: "Pan",
-            spanishPhonetic: "pahn",
-            mandarinCharacters: "面包",
-            mandarinPinyin: "miànbāo",
-            toisanCharacters: "麵包",
-            toisanPhonetic: "men5 bau1"
-        ),
-    ]
+    public static var cards: [SeedCard] {
+        bundledPacks.flatMap { pack in
+            pack.cards.map { card in
+                SeedCard(
+                    id: card.id,
+                    topicId: pack.topicId,
+                    imageAssetName: card.imageAssetName,
+                    emoji: card.emoji ?? "🌟",
+                    themeColorHex: card.themeColor ?? pack.themeColor ?? "#4F46E5",
+                    englishText: card.englishText,
+                    englishPhonetic: card.englishPhonetic,
+                    spanishText: card.spanishText,
+                    spanishPhonetic: card.spanishPhonetic,
+                    mandarinCharacters: card.mandarinCharacters,
+                    mandarinPinyin: card.mandarinPinyin,
+                    toisanCharacters: card.toisanCharacters ?? card.mandarinCharacters,
+                    toisanPhonetic: card.toisanPhonetic ?? ""
+                )
+            }
+        }
+    }
+
+    private static func loadBundledPacks() -> [PackBundlePayload] {
+        let urlsFromSubdir = Bundle.module.urls(forResourcesWithExtension: "json", subdirectory: "SeedPacks") ?? []
+        let urls = urlsFromSubdir.isEmpty
+            ? (Bundle.module.urls(forResourcesWithExtension: "json", subdirectory: nil) ?? [])
+            : urlsFromSubdir
+
+        let decoder = JSONDecoder()
+        let decoded = urls
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+            .compactMap { url -> PackBundlePayload? in
+                guard let data = try? Data(contentsOf: url) else { return nil }
+                return try? decoder.decode(PackBundlePayload.self, from: data)
+            }
+
+        return decoded.sorted { ($0.sortOrder ?? 999) < ($1.sortOrder ?? 999) }
+    }
 }

@@ -9,9 +9,7 @@ public struct ProfileSwitcherView: View {
 
     @Query(sort: \FamilyMember.name) private var members: [FamilyMember]
     @State private var showAddMember = false
-    @State private var newName = ""
-    @State private var newEmoji = "🐣"
-    @State private var newRole: FamilyRole = .child
+    @State private var editingMember: FamilyMember? = nil
 
     public init(coordinator: AppCoordinator, onContinue: @escaping () -> Void) {
         self.coordinator = coordinator
@@ -20,61 +18,104 @@ public struct ProfileSwitcherView: View {
 
     public var body: some View {
         NavigationStack {
-            VStack(spacing: 24) {
+            VStack(spacing: 20) {
                 VStack(spacing: 8) {
-                    Text("PolyFam")
+                    Text("Multilingual")
                         .font(.largeTitle.bold())
                     Text("Choose who is learning today")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
+                    SyncStatusPill(status: coordinator.authManager.syncStatus)
                 }
-                .padding(.top, 24)
+                .padding(.top, 16)
 
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 16)], spacing: 16) {
-                    ForEach(members) { member in
-                        Button {
-                            coordinator.selectMember(member)
-                            onContinue()
-                        } label: {
-                            VStack(spacing: 10) {
-                                Text(member.avatarEmoji)
-                                    .font(.system(size: 52))
-                                Text(member.name)
-                                    .font(.headline)
-                                Text(member.role.displayName)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                HStack(spacing: 6) {
-                                    Label("\(member.xpPoints)", systemImage: "star.fill")
-                                    Label("\(member.currentStreak)d", systemImage: "flame.fill")
+                ScrollView {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 16)], spacing: 16) {
+                        ForEach(members) { member in
+                            ZStack(alignment: .topTrailing) {
+                                Button {
+                                    coordinator.selectMember(member)
+                                    onContinue()
+                                } label: {
+                                    VStack(spacing: 10) {
+                                        ZStack {
+                                            Circle()
+                                                .fill(Color(hex: member.avatarBackgroundHex).gradient)
+                                                .frame(width: 68, height: 68)
+                                            Text(member.avatarEmoji)
+                                                .font(.system(size: 36))
+                                        }
+                                        Text(member.name)
+                                            .font(.headline)
+                                            .lineLimit(1)
+                                        Text(member.role.displayName)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                        HStack(spacing: 8) {
+                                            Label("\(member.xpPoints)", systemImage: "star.fill")
+                                            Label("\(member.currentStreak)d", systemImage: "flame.fill")
+                                        }
+                                        .font(.caption2.bold())
+                                        .foregroundStyle(.orange)
+                                    }
+                                    .frame(maxWidth: .infinity)
+                                    .padding()
+                                    .background(RoundedRectangle(cornerRadius: 18).fill(Color(.secondarySystemBackground)))
                                 }
-                                .font(.caption2.bold())
-                                .foregroundStyle(.orange)
-                            }
-                            .frame(maxWidth: .infinity)
-                            .padding()
-                            .background(RoundedRectangle(cornerRadius: 16).fill(Color(.secondarySystemBackground)))
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.horizontal)
+                                .buttonStyle(.plain)
 
-                Spacer()
+                                Button {
+                                    editingMember = member
+                                } label: {
+                                    Image(systemName: "pencil.circle.fill")
+                                        .font(.title3)
+                                        .foregroundStyle(.secondary)
+                                        .padding(8)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    .padding(.horizontal)
+                }
 
                 VStack(spacing: 12) {
-                    SignInWithAppleButton(.signIn) { request in
-                        request.requestedScopes = [.fullName]
-                    } onCompletion: { result in
-                        if case .success(let auth) = result,
-                           let credential = auth.credential as? ASAuthorizationAppleIDCredential,
-                           let current = coordinator.selectedMember ?? members.first {
-                            try? coordinator.repository.linkAppleUser(member: current, appleUserID: credential.user)
+                    if coordinator.authManager.isSignedIn {
+                        HStack(spacing: 10) {
+                            Image(systemName: "person.badge.shield.checkmark.fill")
+                                .foregroundStyle(.green)
+                            Text(coordinator.authManager.displayName ?? "Signed in with Apple")
+                                .font(.subheadline.weight(.medium))
+                            Spacer()
+                            Button("Sign Out", role: .destructive) {
+                                coordinator.authManager.handleSignOut(repository: coordinator.repository)
+                            }
+                            .font(.caption)
                         }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .frame(maxWidth: 340)
+                        .background(RoundedRectangle(cornerRadius: 12).fill(Color(.secondarySystemBackground)))
+                    } else {
+                        SignInWithAppleButton(.signIn) { request in
+                            request.requestedScopes = [.fullName, .email]
+                        } onCompletion: { result in
+                            coordinator.authManager.handleAuthorizationResult(
+                                result,
+                                activeMember: coordinator.selectedMember ?? members.first,
+                                repository: coordinator.repository
+                            )
+                        }
+                        .signInWithAppleButtonStyle(.black)
+                        .frame(height: 48)
+                        .frame(maxWidth: 320)
                     }
-                    .signInWithAppleButtonStyle(.black)
-                    .frame(height: 48)
-                    .frame(maxWidth: 320)
+
+                    if let authError = coordinator.authManager.lastAuthError {
+                        Text(authError)
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                    }
 
                     Button {
                         showAddMember = true
@@ -83,42 +124,15 @@ public struct ProfileSwitcherView: View {
                     }
                     .buttonStyle(.bordered)
                 }
-                .padding(.bottom, 24)
+                .padding(.bottom, 20)
             }
             .navigationTitle("Profiles")
+            .navigationBarTitleDisplayMode(.inline)
             .sheet(isPresented: $showAddMember) {
-                NavigationStack {
-                    Form {
-                        TextField("Profile Name", text: $newName)
-                        TextField("Avatar Emoji", text: $newEmoji)
-                        Picker("Role", selection: $newRole) {
-                            ForEach(FamilyRole.allCases, id: \.self) { role in
-                                Text(role.displayName).tag(role)
-                            }
-                        }
-                    }
-                    .navigationTitle("New Profile")
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button("Cancel") { showAddMember = false }
-                        }
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("Save") {
-                                let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
-                                guard !trimmed.isEmpty else { return }
-                                if let created = try? coordinator.repository.addFamilyMember(
-                                    name: trimmed,
-                                    avatarEmoji: newEmoji.isEmpty ? "🐻" : newEmoji,
-                                    role: newRole
-                                ) {
-                                    coordinator.selectMember(created)
-                                }
-                                newName = ""
-                                showAddMember = false
-                            }
-                        }
-                    }
-                }
+                ProfileEditorSheet(coordinator: coordinator)
+            }
+            .sheet(item: $editingMember) { member in
+                ProfileEditorSheet(coordinator: coordinator, memberToEdit: member)
             }
         }
     }

@@ -1,8 +1,16 @@
-# STATE.md — PolyFam
+# STATE.md — Multilingual (formerly PolyFam)
 
-**Current Milestone:** M1 — Core Architecture, Offline Packs, SwiftUI Views & CarPlay Scaffolded
+**Current Milestone:** M2 — Full Family Language-Learning Upgrade
 
-## Completed
+## Upgrade Checklist (M2)
+- [x] Codebase audit & `STATE.md` updated
+- [x] App rebrand to **Multilingual** + new AppIcon
+- [x] **1. Sign in with Apple & CloudKit Sync:** `AuthManager` (`@Observable`), Keychain `userID` storage, credential state check, `CKContainer` sync status indicator, entitlements (`applesignin`, `iCloud`/CloudKit, `remote-notification`)
+- [x] **2. Gamification & Learning Engine:** `GamificationEngine` (+5 listen, +25 Toisan record, +15 master, +30+ quiz), swipeable/flippable Flashcards, Audio Quiz, Child Mode star-jar & Parent Dashboard, Family Leaderboard podium & badges
+- [x] **3. Expanded Curriculum (150+ Words) & Card Visuals:** 8-topic JSON seed packs (`Resources/SeedPacks/`), vibrant multi-layered gradient/emoji `CardArtworkView` + WebP pack support
+- [x] **4. Polished Profile Creation & Settings:** Visual avatar/color picker, role selector, daily XP goal, language display toggles
+
+## Completed (M1)
 - Standalone thin-storage public repo scaffolded (`Package.swift`, `project.yml`, `.gitignore`, `.xcconfig.template`, `.github/workflows/ios-ci.yml`).
 - SwiftData CloudKit-compatible models (`FamilyMember`, `Topic`, `Flashcard`, `WordProgress`).
 - `PolyFamRepository` + 2-topic ("Animals", "Food") 10-card fallback seed with English, Spanish, Mandarin Pinyin, and Toisan phonetics.

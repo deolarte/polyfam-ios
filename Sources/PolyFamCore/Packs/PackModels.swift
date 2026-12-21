@@ -50,6 +50,8 @@ public struct RemotePackDescriptor: Codable, Identifiable, Sendable, Equatable {
 public struct PackCardPayload: Codable, Sendable, Equatable {
     public let id: String
     public let imageAssetName: String
+    public let emoji: String?
+    public let themeColor: String?
     public let englishText: String
     public let englishPhonetic: String
     public let spanishText: String
@@ -63,6 +65,8 @@ public struct PackCardPayload: Codable, Sendable, Equatable {
     public init(
         id: String,
         imageAssetName: String,
+        emoji: String? = nil,
+        themeColor: String? = nil,
         englishText: String,
         englishPhonetic: String,
         spanishText: String,
@@ -75,6 +79,8 @@ public struct PackCardPayload: Codable, Sendable, Equatable {
     ) {
         self.id = id
         self.imageAssetName = imageAssetName
+        self.emoji = emoji
+        self.themeColor = themeColor
         self.englishText = englishText
         self.englishPhonetic = englishPhonetic
         self.spanishText = spanishText
@@ -92,13 +98,25 @@ public struct PackBundlePayload: Codable, Sendable, Equatable {
     public let title: String
     public let iconName: String
     public let version: Int
+    public let sortOrder: Int?
+    public let themeColor: String?
     public let cards: [PackCardPayload]
 
-    public init(topicId: String, title: String, iconName: String, version: Int, cards: [PackCardPayload]) {
+    public init(
+        topicId: String,
+        title: String,
+        iconName: String,
+        version: Int,
+        sortOrder: Int? = nil,
+        themeColor: String? = nil,
+        cards: [PackCardPayload]
+    ) {
         self.topicId = topicId
         self.title = title
         self.iconName = iconName
         self.version = version
+        self.sortOrder = sortOrder
+        self.themeColor = themeColor
         self.cards = cards
     }
 }

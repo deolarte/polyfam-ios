@@ -14,11 +14,10 @@ final class PolyFamCoreTests: XCTestCase {
         try repo.seedIfNeeded()
 
         let topics = try repo.fetchTopics()
-        XCTAssertEqual(topics.count, 2)
-        XCTAssertEqual(topics.map(\.id), ["animals", "food"])
+        XCTAssertEqual(topics.count, 8)
 
         let cards = try repo.fetchFlashcards()
-        XCTAssertEqual(cards.count, 10)
+        XCTAssertGreaterThanOrEqual(cards.count, 150)
 
         let members = try repo.fetchFamilyMembers()
         XCTAssertEqual(members.count, 3)
@@ -32,8 +31,51 @@ final class PolyFamCoreTests: XCTestCase {
 
         try repo.recordPractice(member: member, card: card)
         XCTAssertEqual(try repo.masteredCount(for: member), 1)
-        XCTAssertEqual(member.xpPoints, 30)
+        XCTAssertEqual(member.xpPoints, 15) // 3 * +5 XP listen
         XCTAssertEqual(member.currentStreak, 1)
+
+        // Explicit master awards +15 XP
+        let secondCard = cards[1]
+        let earned = try repo.recordPractice(member: member, card: secondCard, markMastered: true)
+        XCTAssertEqual(earned, 15)
+        XCTAssertEqual(member.xpPoints, 30)
+        XCTAssertEqual(try repo.masteredCount(for: member), 2)
+    }
+
+    func testGamificationEngineXPBadgesAndQuiz() throws {
+        let container = try PolyFamSchema.makeModelContainer(inMemory: true)
+        let repo = PolyFamRepository(context: container.mainContext)
+        try repo.seedIfNeeded()
+
+        let member = try XCTUnwrap(try repo.fetchFamilyMembers().first)
+        let engine = repo.gamification
+
+        let recordXP = try engine.awardXP(.recordToisanPronunciation, to: member)
+        XCTAssertEqual(recordXP, 25)
+        XCTAssertEqual(member.toisanRecordingsCount, 1)
+
+        let quizXP = try engine.awardXP(.completeQuiz(correctCount: 5, totalCount: 5), to: member)
+        XCTAssertEqual(quizXP, 50) // 30 + (5 * 4)
+        XCTAssertEqual(member.quizzesCompleted, 1)
+        XCTAssertEqual(engine.currentDailyXP(for: member), 75)
+        XCTAssertEqual(engine.currentWeeklyXP(for: member), 75)
+        XCTAssertEqual(engine.dailyGoalProgress(for: member), 1.0)
+
+        let badges = engine.badges(for: member, masteredCount: 10)
+        let first10 = badges.first(where: { $0.id == "first-10-words" })
+        let toisan = badges.first(where: { $0.id == "toisan-contributor" })
+        let goal = badges.first(where: { $0.id == "daily-goal" })
+        XCTAssertEqual(first10?.isUnlocked, true)
+        XCTAssertEqual(toisan?.isUnlocked, true)
+        XCTAssertEqual(goal?.isUnlocked, true)
+
+        let cards = try repo.fetchFlashcards()
+        let quiz = GamificationEngine.generateQuiz(from: cards, count: 5, includeToisan: true)
+        XCTAssertEqual(quiz.count, 5)
+        for q in quiz {
+            XCTAssertEqual(q.choices.count, 4)
+            XCTAssertTrue(q.choices.contains(where: { $0.id == q.targetCard.id }))
+        }
     }
 
     func testManifestDecoding() throws {

@@ -4,23 +4,32 @@ import SwiftData
 @MainActor
 public final class PolyFamRepository {
     public let context: ModelContext
+    public let gamification: GamificationEngine
 
     public init(context: ModelContext) {
         self.context = context
+        self.gamification = GamificationEngine(context: context)
     }
 
     // MARK: - Seeding
 
     public func seedIfNeeded() throws {
         let existingTopics = try fetchTopics()
-        if existingTopics.isEmpty {
-            var topicById: [String: Topic] = [:]
-            for item in SeedData.topics {
+        var topicById = Dictionary(uniqueKeysWithValues: existingTopics.map { ($0.id, $0) })
+
+        for item in SeedData.topics {
+            if let existing = topicById[item.id] {
+                existing.title = item.title
+                existing.iconName = item.iconName
+                existing.themeColorHex = item.themeColorHex
+                existing.sortOrder = item.sortOrder
+            } else {
                 let topic = Topic(
                     id: item.id,
                     title: item.title,
                     iconName: item.iconName,
-                    packVersion: 1,
+                    themeColorHex: item.themeColorHex,
+                    packVersion: 2,
                     remotePackURL: "",
                     isDownloadedOffline: true,
                     sortOrder: item.sortOrder
@@ -28,12 +37,23 @@ public final class PolyFamRepository {
                 context.insert(topic)
                 topicById[item.id] = topic
             }
+        }
 
-            for card in SeedData.cards {
+        let existingCards = try fetchFlashcards()
+        let existingCardsById = Dictionary(uniqueKeysWithValues: existingCards.map { ($0.id, $0) })
+
+        for card in SeedData.cards {
+            if let existing = existingCardsById[card.id] {
+                existing.emoji = card.emoji
+                existing.themeColorHex = card.themeColorHex
+                existing.topic = topicById[card.topicId]
+            } else {
                 let model = Flashcard(
                     id: card.id,
                     topicId: card.topicId,
                     imageAssetName: card.imageAssetName,
+                    emoji: card.emoji,
+                    themeColorHex: card.themeColorHex,
                     englishText: card.englishText,
                     englishPhonetic: card.englishPhonetic,
                     spanishText: card.spanishText,
@@ -54,6 +74,7 @@ public final class PolyFamRepository {
                 context.insert(FamilyMember(
                     name: member.name,
                     avatarEmoji: member.emoji,
+                    avatarBackgroundHex: member.backgroundHex,
                     role: member.role
                 ))
             }
@@ -71,8 +92,26 @@ public final class PolyFamRepository {
         return try context.fetch(descriptor)
     }
 
-    public func addFamilyMember(name: String, avatarEmoji: String, role: FamilyRole) throws -> FamilyMember {
-        let member = FamilyMember(name: name, avatarEmoji: avatarEmoji, role: role)
+    public func addFamilyMember(
+        name: String,
+        avatarEmoji: String,
+        avatarBackgroundHex: String = "#4F46E5",
+        role: FamilyRole,
+        dailyXPGoal: Int = 50,
+        showToisan: Bool = true,
+        showPhonetics: Bool = true,
+        autoPlayAudio: Bool = false
+    ) throws -> FamilyMember {
+        let member = FamilyMember(
+            name: name,
+            avatarEmoji: avatarEmoji,
+            avatarBackgroundHex: avatarBackgroundHex,
+            role: role,
+            dailyXPGoal: dailyXPGoal,
+            showToisan: showToisan,
+            showPhonetics: showPhonetics,
+            autoPlayAudio: autoPlayAudio
+        )
         context.insert(member)
         try context.save()
         return member
@@ -142,6 +181,8 @@ public final class PolyFamRepository {
         for payload in cards {
             if let card = existingById[payload.id] {
                 card.imageAssetName = payload.imageAssetName
+                card.emoji = payload.emoji ?? card.emoji
+                card.themeColorHex = payload.themeColor ?? card.themeColorHex
                 card.englishText = payload.englishText
                 card.englishPhonetic = payload.englishPhonetic
                 card.spanishText = payload.spanishText
@@ -157,6 +198,8 @@ public final class PolyFamRepository {
                     id: payload.id,
                     topicId: topicId,
                     imageAssetName: payload.imageAssetName,
+                    emoji: payload.emoji ?? "🌟",
+                    themeColorHex: payload.themeColor ?? "#4F46E5",
                     englishText: payload.englishText,
                     englishPhonetic: payload.englishPhonetic,
                     spanishText: payload.spanishText,
@@ -188,12 +231,13 @@ public final class PolyFamRepository {
 
     // MARK: - Progress & Gamification
 
+    @discardableResult
     public func recordPractice(
         member: FamilyMember,
         card: Flashcard,
         markMastered: Bool = false,
         now: Date = Date()
-    ) throws {
+    ) throws -> Int {
         let memberId = member.id
         let cardId = card.id
         let allProgress = try context.fetch(FetchDescriptor<WordProgress>())
@@ -211,25 +255,31 @@ public final class PolyFamRepository {
         }
         progress.lastReviewedDate = now
 
-        // Update member XP and daily streak
-        let calendar = Calendar.current
-        if calendar.isDateInYesterday(member.lastActiveDate) {
-            member.currentStreak += 1
-        } else if !calendar.isDateInToday(member.lastActiveDate) {
-            member.currentStreak = max(1, member.currentStreak == 0 ? 1 : 1)
-        } else if member.currentStreak == 0 {
-            member.currentStreak = 1
-        }
+        let action: XPAction = markMastered ? .masterWord : .listenFullCard
+        return try gamification.awardXP(action, to: member, now: now)
+    }
 
-        member.lastActiveDate = now
-        member.xpPoints += markMastered ? 15 : 10
-
-        try context.save()
+    public func isCardMastered(member: FamilyMember, card: Flashcard) -> Bool {
+        let cardId = card.id
+        return (member.progressEntries ?? []).contains { $0.cardId == cardId && $0.isMastered }
     }
 
     public func masteredCount(for member: FamilyMember) throws -> Int {
         let memberId = member.id
         let allProgress = try context.fetch(FetchDescriptor<WordProgress>())
         return allProgress.filter { $0.memberId == memberId && $0.isMastered }.count
+    }
+
+    public func masteredCountByTopic(for member: FamilyMember) throws -> [(topic: Topic, mastered: Int, total: Int)] {
+        let topics = try fetchTopics()
+        let memberId = member.id
+        let allProgress = try context.fetch(FetchDescriptor<WordProgress>())
+        let masteredCardIds = Set(allProgress.filter { $0.memberId == memberId && $0.isMastered }.map(\.cardId))
+
+        return topics.map { topic in
+            let cards = topic.flashcards ?? []
+            let mastered = cards.filter { masteredCardIds.contains($0.id) }.count
+            return (topic: topic, mastered: mastered, total: cards.count)
+        }
     }
 }
