@@ -19,16 +19,20 @@ jobs:
   testflight:
     name: Build, Sign & Upload to TestFlight
     runs-on: macos-latest
-    env:
-      KEYCHAIN_PATH: ${{ runner.temp }}/app-signing.keychain-db
-      KEYCHAIN_PASSWORD: ${{ runner.temp }}-keychain-pass
-      PROFILE_PATH: ${{ runner.temp }}/profile.mobileprovision
-      EXPORT_OPTIONS_PATH: ${{ runner.temp }}/ExportOptions.plist
-      ASC_KEY_DIR: ${{ runner.temp }}/private_keys
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Initialize temporary paths
+        run: |
+          {
+            echo "KEYCHAIN_PATH=$RUNNER_TEMP/app-signing.keychain-db"
+            echo "KEYCHAIN_PASSWORD=$RUNNER_TEMP-keychain-pass"
+            echo "PROFILE_PATH=$RUNNER_TEMP/profile.mobileprovision"
+            echo "EXPORT_OPTIONS_PATH=$RUNNER_TEMP/ExportOptions.plist"
+            echo "ASC_KEY_DIR=$RUNNER_TEMP/private_keys"
+          } >> "$GITHUB_ENV"
 
       - name: Validate required signing secrets
         env:
