@@ -20,10 +20,6 @@
 3. Update `manifest.json` (matching `Packs/manifest.schema.json`) with the public `downloadURL`, `sizeBytes`, `sha256`, and `version`, and host `manifest.json` at `POLYFAM_MANIFEST_URL`.
 
 ## Next Tasks
-1. **Create Public GitHub Repo:**
-   ```sh
-   gh repo create polyfam-ios --public --source=. --remote=origin --push
-   ```
-2. **Verify Cloud CI:** Check the `iOS CI` GitHub Actions workflow on `macos-latest`.
-3. **Apple Developer & CarPlay Entitlement:** Request the CarPlay Audio entitlement (`com.apple.developer.carplay-audio`) in the Apple Developer portal and configure CloudKit container `iCloud.<bundle-id>`.
-4. **TestFlight Setup:** Add Apple signing secrets to GitHub Actions and add a `testflight.yml` Fastlane/xcodebuild export job.
+1. **Verify Cloud CI:** Check the `iOS CI` GitHub Actions workflow on `macos-latest` (`deolarte/polyfam-ios`).
+2. **Apple Developer & CarPlay Entitlement:** Request the CarPlay Audio entitlement (`com.apple.developer.carplay-audio`) in the Apple Developer portal and configure CloudKit container `iCloud.<bundle-id>`.
+3. **Configure TestFlight Secrets:** Add the 7 Apple signing secrets documented in `README.md` (and optional `POLYFAM_BUNDLE_ID` / `POLYFAM_MANIFEST_URL` repo variables) to run `.github/workflows/testflight.yml`.
