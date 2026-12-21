@@ -16,14 +16,14 @@ public final class AppCoordinator: ObservableObject {
 
     public init(
         repository: PolyFamRepository,
-        packManager: PackDownloadManager = PackDownloadManager(),
-        audioService: AudioService = AudioService(),
-        cloudKitAssets: CloudKitAssetSyncService = CloudKitAssetSyncService()
+        packManager: PackDownloadManager? = nil,
+        audioService: AudioService? = nil,
+        cloudKitAssets: CloudKitAssetSyncService? = nil
     ) {
         self.repository = repository
-        self.packManager = packManager
-        self.audioService = audioService
-        self.cloudKitAssets = cloudKitAssets
+        self.packManager = packManager ?? PackDownloadManager()
+        self.audioService = audioService ?? AudioService()
+        self.cloudKitAssets = cloudKitAssets ?? CloudKitAssetSyncService()
         let configuredURL = Bundle.main.object(forInfoDictionaryKey: "POLYFAM_MANIFEST_URL") as? String
         self.manifestURLString = configuredURL ?? "https://example.com/polyfam-packs/manifest.json"
     }
