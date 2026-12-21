@@ -102,7 +102,7 @@ def main() -> None:
     seed_dir = Path(args.seed_dir)
     output_dir = Path(args.output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
-    model = "gemini-3.1-flash-lite-image" if args.budget_model else "gemini-nano-banana-2.1"
+    model = "gemini-3.1-flash-lite-image" if args.budget_model else "gemini-nano-banana-3"
     manifest = {"schemaVersion": 1, "packs": []}
 
     with tempfile.TemporaryDirectory() as temp_name:

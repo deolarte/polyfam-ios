@@ -26,15 +26,30 @@ public struct FlashcardStudyView: View {
     @State private var dragOffset: CGFloat = 0
     @State private var recordingCardId: String? = nil
     @State private var showProfileSettings: Bool = false
+    @State private var showUnmasteredOnly: Bool = false
 
     public init(coordinator: AppCoordinator, onSwitchProfile: @escaping () -> Void) {
         self.coordinator = coordinator
         self.onSwitchProfile = onSwitchProfile
     }
 
-    private var filteredCards: [Flashcard] {
-        let base = allCards.filter { card in
+    private var topicCards: [Flashcard] {
+        allCards.filter { card in
             selectedTopicId == nil || card.topicId == selectedTopicId
+        }
+    }
+
+    private var masteredTopicCount: Int {
+        guard let member = coordinator.selectedMember else { return 0 }
+        return topicCards.filter { coordinator.repository.isCardMastered(member: member, card: $0) }.count
+    }
+
+    private var filteredCards: [Flashcard] {
+        let base: [Flashcard]
+        if showUnmasteredOnly, let member = coordinator.selectedMember {
+            base = topicCards.filter { !coordinator.repository.isCardMastered(member: member, card: $0) }
+        } else {
+            base = topicCards
         }
         if shuffledOrder.isEmpty {
             return base
@@ -132,6 +147,7 @@ public struct FlashcardStudyView: View {
             }
             .padding(.top, 8)
         }
+        .contentMargins(.bottom, 90, for: .scrollContent)
         .navigationTitle(coordinator.selectedMember?.name ?? "Study")
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
@@ -155,6 +171,36 @@ public struct FlashcardStudyView: View {
 
     @ViewBuilder
     private var flashcardsContent: some View {
+        if !topicCards.isEmpty {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text("\(masteredTopicCount) / \(topicCards.count) mastered")
+                            .font(.caption.bold())
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Text("\(Int(Double(masteredTopicCount) / Double(max(1, topicCards.count)) * 100))%")
+                            .font(.caption.bold().monospacedDigit())
+                            .foregroundStyle(.green)
+                    }
+                    ProgressView(value: Double(masteredTopicCount), total: Double(max(1, topicCards.count)))
+                        .tint(.green)
+                }
+
+                Toggle("Unmastered", isOn: $showUnmasteredOnly)
+                    .toggleStyle(.button)
+                    .buttonStyle(.bordered)
+                    .tint(showUnmasteredOnly ? .indigo : .secondary)
+                    .font(.caption.weight(.semibold))
+                    .onChange(of: showUnmasteredOnly) { _, _ in
+                        currentIndex = 0
+                        isFlipped = false
+                        shuffledOrder = []
+                    }
+            }
+            .padding(.horizontal)
+        }
+
         HStack(spacing: 12) {
             Button {
                 shuffleCards()
@@ -251,6 +297,18 @@ public struct FlashcardStudyView: View {
             }
             .buttonStyle(.bordered)
             .padding(.bottom, 16)
+        } else if showUnmasteredOnly && !topicCards.isEmpty {
+            ContentUnavailableView {
+                Label("All Words Mastered!", systemImage: "checkmark.seal.fill")
+            } description: {
+                Text("You've mastered every word in this topic. Switch off Unmastered to review them all.")
+            } actions: {
+                Button("Show All Cards") {
+                    showUnmasteredOnly = false
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.indigo)
+            }
         } else {
             ContentUnavailableView(
                 "No Flashcards",

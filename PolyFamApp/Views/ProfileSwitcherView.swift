@@ -133,6 +133,12 @@ public struct ProfileSwitcherView: View {
                         Label("Add Family Profile", systemImage: "person.badge.plus")
                     }
                     .buttonStyle(.bordered)
+
+                    Text("Profiles are saved on this device for your household. iCloud syncs progress across your own Apple devices—never shared with other Apple IDs.")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: 320)
                 }
                 .padding(.bottom, 20)
             }

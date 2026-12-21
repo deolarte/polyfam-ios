@@ -35,6 +35,7 @@ GoogleService-Info.plist
 *.zip
 Recordings/
 Packs/*.zip
+dist/
 
 # OS & Editor
 .DS_Store

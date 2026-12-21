@@ -115,10 +115,27 @@ final class PolyFamCoreTests: XCTestCase {
     func testSeedArtworkHasUniqueAuditedFallbacks() throws {
         XCTAssertEqual(SeedData.cards.count, 152)
         let emojis = SeedData.cards.map(\.emoji)
-        XCTAssertEqual(Set(emojis).count, emojis.count)
+        XCTAssertEqual(Set(emojis).count, emojis.count, "Duplicate emoji detected: \(emojis.sorted())")
+
         let bbq = try XCTUnwrap(SeedData.cards.first(where: { $0.id == "food-bbq-pork-bun" }))
         XCTAssertEqual(bbq.emoji, "🥮")
         XCTAssertNotEqual(bbq.emoji, "🥯")
+
+        // Verify specific mismatches are corrected
+        let shrimpDumpling = try XCTUnwrap(SeedData.cards.first(where: { $0.id == "food-shrimp-dumpling" }))
+        XCTAssertEqual(shrimpDumpling.emoji, "🦐", "Shrimp dumpling should use 🦐 not 🍤 (fried shrimp)")
+
+        let foodFish = try XCTUnwrap(SeedData.cards.first(where: { $0.id == "food-fish" }))
+        XCTAssertEqual(foodFish.emoji, "🐡", "Food/Fish should use 🐡 not 🐠 (clownfish)")
+
+        let homeTable = try XCTUnwrap(SeedData.cards.first(where: { $0.id == "home-table" }))
+        XCTAssertEqual(homeTable.emoji, "🍴", "Table should use 🍴 not 🪑 (chair)")
+
+        let pajamas = try XCTUnwrap(SeedData.cards.first(where: { $0.id == "bc-pajamas" }))
+        XCTAssertEqual(pajamas.emoji, "👘", "Pajamas should use 👘 (garment) not 🛌 (person in bed)")
+
+        let thirsty = try XCTUnwrap(SeedData.cards.first(where: { $0.id == "greet-im-thirsty" }))
+        XCTAssertEqual(thirsty.emoji, "🥤", "I'm thirsty should use 🥤 not 🫗 (pouring action)")
     }
 
     func testManifestDecoding() throws {

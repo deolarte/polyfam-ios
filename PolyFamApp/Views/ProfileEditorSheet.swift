@@ -14,6 +14,8 @@ public struct ProfileEditorSheet: View {
     @State private var showToisan: Bool = true
     @State private var showPhonetics: Bool = true
     @State private var autoPlayAudio: Bool = false
+    @State private var showDeleteConfirmation: Bool = false
+    @State private var canDeleteProfile: Bool = false
 
     private let avatarChoices = [
         "🐻", "🐼", "🦊", "🦉", "🦁", "🐯",
@@ -125,6 +127,19 @@ public struct ProfileEditorSheet: View {
                     Toggle("Show IPA & Phonetic Guides", isOn: $showPhonetics)
                     Toggle("Auto-Play Audio on New Card", isOn: $autoPlayAudio)
                 }
+
+                if memberToEdit != nil && canDeleteProfile {
+                    Section {
+                        Button(role: .destructive) {
+                            showDeleteConfirmation = true
+                        } label: {
+                            Label("Delete Profile", systemImage: "trash")
+                                .frame(maxWidth: .infinity, alignment: .center)
+                        }
+                    } footer: {
+                        Text("Removes this profile and its local XP and word progress from this device.")
+                    }
+                }
             }
             .navigationTitle(memberToEdit == nil ? "New Profile" : "Edit Profile")
             .navigationBarTitleDisplayMode(.inline)
@@ -149,7 +164,16 @@ public struct ProfileEditorSheet: View {
                     showToisan = member.showToisan
                     showPhonetics = member.showPhonetics
                     autoPlayAudio = member.autoPlayAudio
+                    canDeleteProfile = ((try? coordinator.repository.fetchFamilyMembers().count) ?? 0) > 1
                 }
+            }
+            .alert("Delete \(memberToEdit?.name ?? "Profile")?", isPresented: $showDeleteConfirmation) {
+                Button("Delete", role: .destructive) {
+                    deleteProfile()
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("This permanently deletes this profile's progress on this device.")
             }
         }
     }
@@ -182,6 +206,17 @@ public struct ProfileEditorSheet: View {
             autoPlayAudio: autoPlayAudio
         ) {
             coordinator.selectMember(created)
+        }
+        dismiss()
+    }
+
+    private func deleteProfile() {
+        guard let member = memberToEdit else { return }
+        let wasSelected = (coordinator.selectedMember?.id == member.id)
+        coordinator.repository.context.delete(member)
+        try? coordinator.repository.context.save()
+        if wasSelected, let fallback = (try? coordinator.repository.fetchFamilyMembers())?.first {
+            coordinator.selectMember(fallback)
         }
         dismiss()
     }

@@ -147,12 +147,13 @@ public final class AuthManager {
     // MARK: - CloudKit Account Status
 
     public func refreshCloudKitStatus() async {
-        guard isSignedIn else {
+        let containerID = (Bundle.main.object(forInfoDictionaryKey: "ICLOUD_CONTAINER_IDENTIFIER") as? String) ?? ""
+        guard isSignedIn, !containerID.isEmpty, !containerID.contains("example") else {
             syncStatus = .localOnly
             return
         }
         do {
-            let status = try await CKContainer.default().accountStatus()
+            let status = try await CKContainer(identifier: containerID).accountStatus()
             switch status {
             case .available:
                 syncStatus = .synced
