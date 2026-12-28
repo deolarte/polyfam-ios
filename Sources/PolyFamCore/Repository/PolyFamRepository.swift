@@ -249,7 +249,7 @@ public final class PolyFamRepository {
 
     public func markTopicRemovedOffline(topicId: String) throws {
         if let topic = try fetchTopics().first(where: { $0.id == topicId }) {
-            topic.isDownloadedOffline = false
+            topic.isDownloadedOffline = SeedData.topics.contains { $0.id == topicId }
             try context.save()
         }
     }
@@ -261,6 +261,32 @@ public final class PolyFamRepository {
 
     // MARK: - Progress & Gamification
 
+    private func progress(for member: FamilyMember, card: Flashcard) throws -> WordProgress {
+        let memberId = member.id
+        let cardId = card.id
+        let descriptor = FetchDescriptor<WordProgress>(
+            predicate: #Predicate { $0.memberId == memberId && $0.cardId == cardId }
+        )
+        if let existing = try context.fetch(descriptor).first {
+            return existing
+        }
+        let entry = WordProgress(memberId: memberId, cardId: cardId, member: member, card: card)
+        context.insert(entry)
+        return entry
+    }
+
+    public func setBookmarked(_ saved: Bool, member: FamilyMember, card: Flashcard) throws {
+        let entry = try progress(for: member, card: card)
+        let previous = entry.isBookmarked
+        entry.isBookmarked = saved
+        do {
+            try context.save()
+        } catch {
+            entry.isBookmarked = previous
+            throw error
+        }
+    }
+
     @discardableResult
     public func recordPractice(
         member: FamilyMember,
@@ -268,17 +294,8 @@ public final class PolyFamRepository {
         markMastered: Bool = false,
         now: Date = Date()
     ) throws -> Int {
-        let memberId = member.id
-        let cardId = card.id
-        let allProgress = try context.fetch(FetchDescriptor<WordProgress>())
-        let progress: WordProgress
-        if let existing = allProgress.first(where: { $0.memberId == memberId && $0.cardId == cardId }) {
-            progress = existing
-        } else {
-            progress = WordProgress(memberId: memberId, cardId: cardId, member: member, card: card)
-            context.insert(progress)
-        }
-
+        let progress = try progress(for: member, card: card)
+        if markMastered && progress.isMastered { return 0 }
         progress.timesPracticed += 1
         if markMastered || progress.timesPracticed >= 3 {
             progress.isMastered = true

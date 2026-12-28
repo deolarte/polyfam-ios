@@ -223,6 +223,7 @@ public final class WordProgress {
     public var cardId: String = ""
     public var timesPracticed: Int = 0
     public var isMastered: Bool = false
+    public var isBookmarked: Bool = false
     public var lastReviewedDate: Date = Date()
 
     public var member: FamilyMember?

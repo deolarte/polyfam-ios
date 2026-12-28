@@ -5,7 +5,9 @@ import UIKit
 public struct AudioQuizView: View {
     @ObservedObject var coordinator: AppCoordinator
     let cards: [Flashcard]
+    let onAnswerChange: (Bool) -> Void
 
+    @State private var language: QuizLanguage?
     @State private var questions: [QuizQuestion] = []
     @State private var currentQuestionIndex: Int = 0
     @State private var selectedChoiceId: String? = nil
@@ -14,9 +16,10 @@ public struct AudioQuizView: View {
     @State private var isQuizComplete: Bool = false
     @State private var earnedQuizXP: Int = 0
 
-    public init(coordinator: AppCoordinator, cards: [Flashcard]) {
+    public init(coordinator: AppCoordinator, cards: [Flashcard], onAnswerChange: @escaping (Bool) -> Void = { _ in }) {
         self.coordinator = coordinator
         self.cards = cards
+        self.onAnswerChange = onAnswerChange
     }
 
     private var currentQuestion: QuizQuestion? {
@@ -41,62 +44,56 @@ public struct AudioQuizView: View {
                     .onAppear(perform: startNewQuiz)
             }
         }
-        .padding(.horizontal)
+        .onDisappear { coordinator.audioService.stopAll() }
+        .onChange(of: isAnswerRevealed) { _, answered in onAnswerChange(answered) }
+        .onChange(of: coordinator.toisanEnabled) { _, _ in startNewQuiz() }
         .onChange(of: cards.map(\.id)) { _, _ in
             startNewQuiz()
+        }
+        .onChange(of: currentQuestion?.id, initial: true) { _, _ in
+            if let question = currentQuestion, !isQuizComplete {
+                playPromptAudio(for: question)
+            }
         }
     }
 
     private func quizQuestionView(_ question: QuizQuestion) -> some View {
-        VStack(spacing: 18) {
-            // Progress bar
-            VStack(spacing: 6) {
+        VStack(spacing: 16) {
+            VStack(spacing: 9) {
                 HStack {
-                    Text("Question \(currentQuestionIndex + 1) of \(questions.count)")
-                        .font(.caption.bold())
-                        .foregroundStyle(.secondary)
+                    Text("Question \(currentQuestionIndex + 1) of \(questions.count)").font(.footnote.bold())
                     Spacer()
-                    Label("\(correctCount) correct", systemImage: "checkmark.circle.fill")
-                        .font(.caption.bold())
-                        .foregroundStyle(.green)
+                    Label("\(correctCount) correct", systemImage: "checkmark").font(.footnote.bold())
+                        .foregroundStyle(StudyStyle.mint)
                 }
-                ProgressView(value: Double(currentQuestionIndex + 1), total: Double(max(1, questions.count)))
-                    .tint(.indigo)
+                StudyProgress(value: currentQuestionIndex + 1, total: questions.count)
             }
-
-            // Audio prompt card
-            VStack(spacing: 12) {
-                Text("Listen in \(question.language.rawValue)")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.secondary)
-
+            VStack(spacing: 8) {
+                Menu {
+                    ForEach(QuizLanguage.allCases.filter { $0 != .toisan || coordinator.toisanEnabled }, id: \.self) { option in
+                        Button(option.rawValue) {
+                            language = option
+                            playPromptAudio(for: question)
+                        }
+                    }
+                } label: {
+                    Label("Listen in \((language ?? question.language).rawValue)", systemImage: "chevron.down")
+                        .font(.subheadline).foregroundStyle(StudyStyle.muted)
+                        .frame(minHeight: 44)
+                }
                 Button {
                     playPromptAudio(for: question)
                 } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: "speaker.wave.3.fill")
-                            .font(.title2)
-                        Text("Play Word")
-                            .font(.headline)
-                    }
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 28)
-                    .padding(.vertical, 14)
-                    .background(Capsule().fill(Color.indigo.gradient))
-                    .shadow(color: .indigo.opacity(0.3), radius: 8, y: 4)
+                    Label("Play word", systemImage: "speaker.wave.2.fill")
                 }
-                .buttonStyle(.plain)
-
+                .buttonStyle(StudyAction())
+                .frame(maxWidth: 190)
                 if isAnswerRevealed {
-                    Text(promptDisplayText(for: question))
-                        .font(.title3.bold())
-                        .foregroundStyle(.indigo)
-                        .transition(.opacity)
+                    Text(promptDisplayText(for: question)).font(.headline).foregroundStyle(StudyStyle.lavender)
                 }
             }
             .frame(maxWidth: .infinity)
-            .padding(20)
-            .background(RoundedRectangle(cornerRadius: 20).fill(Color(.secondarySystemBackground)))
+            .studyPanel()
 
             // 4 Choices Grid
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
@@ -106,24 +103,18 @@ public struct AudioQuizView: View {
             }
 
             if isAnswerRevealed {
-                Button {
-                    advanceQuestion()
-                } label: {
-                    Text(currentQuestionIndex + 1 < questions.count ? "Next Question" : "Finish Quiz")
+                HStack {
+                    Text(selectedChoiceId == question.targetCard.id ? "Well done!" : "It’s \(question.targetCard.englishText)")
                         .font(.headline)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(.indigo)
-            }
-        }
-        .onAppear {
-            playPromptAudio(for: question)
-        }
-        .onChange(of: currentQuestionIndex) { _, _ in
-            if let q = currentQuestion {
-                playPromptAudio(for: q)
+                    Spacer()
+                    Button {
+                        advanceQuestion()
+                    } label: {
+                        Label(currentQuestionIndex + 1 < questions.count ? "Next" : "Results", systemImage: "chevron.right")
+                    }
+                    .buttonStyle(StudyAction())
+                    .frame(maxWidth: 140)
+                }.id("feedback")
             }
         }
     }
@@ -134,8 +125,8 @@ public struct AudioQuizView: View {
 
         let borderColor: Color = {
             guard isAnswerRevealed else { return .clear }
-            if isTarget { return .green }
-            if isSelected { return .red }
+            if isTarget { return StudyStyle.mint }
+            if isSelected { return Color(hex: "#FF8C93") }
             return .clear
         }()
 
@@ -146,11 +137,12 @@ public struct AudioQuizView: View {
                 CardArtworkView(card: choice, packManager: coordinator.packManager, size: 100)
                 Text(choice.englishText)
                     .font(.subheadline.bold())
-                    .lineLimit(1)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
                     .foregroundStyle(.primary)
             }
-            .padding(10)
-            .background(RoundedRectangle(cornerRadius: 18).fill(Color(.secondarySystemBackground)))
+            .padding(8)
+            .background(RoundedRectangle(cornerRadius: 18).fill(isAnswerRevealed && isTarget ? Color(hex: "#1D3A34") : StudyStyle.surface))
             .overlay(
                 RoundedRectangle(cornerRadius: 18)
                     .strokeBorder(borderColor, lineWidth: 3)
@@ -158,6 +150,7 @@ public struct AudioQuizView: View {
         }
         .buttonStyle(.plain)
         .disabled(isAnswerRevealed)
+        .accessibilityValue(isAnswerRevealed && isTarget ? "Correct" : isAnswerRevealed && isSelected ? "Incorrect" : "")
     }
 
     private var quizSummaryView: some View {
@@ -167,10 +160,10 @@ public struct AudioQuizView: View {
                 .foregroundStyle(.yellow)
                 .shadow(color: .orange.opacity(0.4), radius: 12)
 
-            Text("Quiz Complete!")
+            Text("\(correctCount) out of \(questions.count)")
                 .font(.largeTitle.bold())
 
-            Text("You got \(correctCount) out of \(questions.count) right")
+            Text(correctCount == questions.count ? "Perfect round!" : "Nice practice. Keep going!")
                 .font(.title3)
                 .foregroundStyle(.secondary)
 
@@ -179,28 +172,29 @@ public struct AudioQuizView: View {
                 .foregroundStyle(.white)
                 .padding(.horizontal, 20)
                 .padding(.vertical, 10)
-                .background(Capsule().fill(Color.indigo.gradient))
+                .background(Capsule().fill(StudyStyle.raised))
 
             Button {
                 startNewQuiz()
             } label: {
-                Label("Play Another 5-Word Quiz", systemImage: "arrow.clockwise")
+                Label("Play again", systemImage: "arrow.clockwise")
                     .font(.headline)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(.indigo)
+            .buttonStyle(StudyAction())
             .padding(.top, 8)
         }
         .padding(28)
         .frame(maxWidth: .infinity)
-        .background(RoundedRectangle(cornerRadius: 24).fill(Color(.secondarySystemBackground)))
+        .background(RoundedRectangle(cornerRadius: 24).fill(StudyStyle.surface))
     }
 
     // MARK: - Actions
 
     private func startNewQuiz() {
+        coordinator.audioService.stopAll()
+        language = nil
         questions = GamificationEngine.generateQuiz(
             from: cards,
             count: 5,
@@ -216,7 +210,9 @@ public struct AudioQuizView: View {
 
     private func playPromptAudio(for question: QuizQuestion) {
         let card = question.targetCard
-        switch question.language {
+        switch language ?? question.language {
+        case .english:
+            coordinator.audioService.speak(text: card.englishText, languageCode: "en-US")
         case .mandarin:
             coordinator.audioService.speak(text: card.mandarinCharacters, languageCode: "zh-CN")
         case .spanish:
@@ -228,17 +224,21 @@ public struct AudioQuizView: View {
 
     private func promptDisplayText(for question: QuizQuestion) -> String {
         let card = question.targetCard
-        switch question.language {
+        switch language ?? question.language {
+        case .english: return card.englishText
         case .mandarin:
-            return "\(card.mandarinCharacters) (\(card.mandarinPinyin))"
+            return coordinator.showPhonetics ? "\(card.mandarinCharacters) (\(card.mandarinPinyin))" : card.mandarinCharacters
         case .spanish:
             return card.spanishText
         case .toisan:
-            return "\(card.toisanCharacters ?? card.mandarinCharacters) (\(card.toisanPhonetic ?? ""))"
+            let word = card.toisanCharacters ?? card.mandarinCharacters
+            guard coordinator.showPhonetics, let phonetic = card.toisanPhonetic, !phonetic.isEmpty else { return word }
+            return "\(word) (\(phonetic))"
         }
     }
 
     private func handleChoiceTap(_ choice: Flashcard, question: QuizQuestion) {
+        guard !isAnswerRevealed else { return }
         selectedChoiceId = choice.id
         isAnswerRevealed = true
 
@@ -270,8 +270,9 @@ public struct AudioQuizView: View {
             earnedQuizXP = xp
             coordinator.showXPToast(xp: xp, label: "Quiz Complete")
         } else {
-            earnedQuizXP = XPAction.completeQuiz(correctCount: correctCount, totalCount: questions.count).xpAmount
+            coordinator.showNotice("Couldn’t save quiz progress")
         }
+        isAnswerRevealed = false
         isQuizComplete = true
     }
 }

@@ -42,6 +42,45 @@ final class PolyFamCoreTests: XCTestCase {
         XCTAssertEqual(try repo.masteredCount(for: member), 2)
     }
 
+    func testBookmarksArePerProfileAndIndependentOfMastery() throws {
+        let container = try PolyFamSchema.makeModelContainer(inMemory: true)
+        let repo = PolyFamRepository(context: container.mainContext)
+        try repo.seedIfNeeded()
+        let members = try repo.fetchFamilyMembers()
+        let member = members[0]
+        let card = try XCTUnwrap(try repo.fetchFlashcards().first)
+
+        try repo.setBookmarked(true, member: member, card: card)
+        let reader = ModelContext(container)
+        let entries = try reader.fetch(FetchDescriptor<WordProgress>())
+        XCTAssertEqual(entries.count, 1)
+        XCTAssertTrue(entries[0].isBookmarked)
+        XCTAssertEqual(entries[0].timesPracticed, 0)
+        XCTAssertEqual(member.xpPoints, 0)
+        XCTAssertFalse(repo.isCardMastered(member: members[1], card: card))
+
+        try repo.recordPractice(member: member, card: card, markMastered: true)
+        XCTAssertEqual(try repo.recordPractice(member: member, card: card, markMastered: true), 0)
+        XCTAssertEqual(member.xpPoints, 15)
+        XCTAssertEqual(member.progressEntries?.first?.isBookmarked, true)
+        try repo.setBookmarked(false, member: member, card: card)
+        XCTAssertEqual(member.progressEntries?.first?.isBookmarked, false)
+        XCTAssertTrue(repo.isCardMastered(member: member, card: card))
+        XCTAssertEqual(member.progressEntries?.count, 1)
+        XCTAssertTrue(members[1].progressEntries?.isEmpty == true)
+    }
+
+    func testRemovingHDMediaKeepsBundledTopicsAvailableOffline() throws {
+        let container = try PolyFamSchema.makeModelContainer(inMemory: true)
+        let repo = PolyFamRepository(context: container.mainContext)
+        try repo.seedIfNeeded()
+        let topic = try XCTUnwrap(try repo.fetchTopics().first)
+        try repo.markTopicRemovedOffline(topicId: topic.id)
+        XCTAssertTrue(try repo.fetchTopics(downloadedOnly: true).contains { $0.id == topic.id })
+        let cards = try repo.fetchFlashcards(topicId: topic.id)
+        XCTAssertFalse(cards.isEmpty)
+    }
+
     func testGamificationEngineXPBadgesAndQuiz() throws {
         let container = try PolyFamSchema.makeModelContainer(inMemory: true)
         let repo = PolyFamRepository(context: container.mainContext)

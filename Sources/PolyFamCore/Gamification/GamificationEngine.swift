@@ -46,12 +46,14 @@ public enum XPAction: Sendable, Equatable {
 }
 
 public enum QuizLanguage: String, CaseIterable, Sendable {
+    case english = "English"
     case mandarin = "Mandarin"
     case spanish = "Spanish"
     case toisan = "Toisan"
 
     public var languageCode: String {
         switch self {
+        case .english: return "en-US"
         case .mandarin: return "zh-CN"
         case .spanish: return "es-MX"
         case .toisan: return "zh-HK"

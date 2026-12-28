@@ -30,193 +30,194 @@ public struct ChildModeView: View {
         progressEntries.filter { $0.memberId == member.id && $0.isMastered }.count
     }
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .largeTitle) private var wordSize = 39.0
+    @State private var showExit = false
+    @State private var topicID: String?
+    @State private var challenge = 0
+    @State private var answers = [Int]()
+    @State private var retry = false
+
+    private var deck: [Flashcard] {
+        cards.filter { topicID == nil || $0.topicId == topicID }
+    }
+
     private var currentCard: Flashcard? {
-        guard !cards.isEmpty else { return nil }
-        return cards[currentIndex % cards.count]
+        deck.isEmpty ? nil : deck[currentIndex % deck.count]
     }
 
     public var body: some View {
-        ZStack {
-            LinearGradient(
-                colors: [Color.yellow.opacity(0.22), Color.cyan.opacity(0.18), Color.pink.opacity(0.12)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-            .ignoresSafeArea()
-
-            VStack(spacing: 18) {
-                // Header: Star Jar + Parent Dashboard + 3s Parent Gate
-                HStack(spacing: 12) {
-                    Button {
-                        showParentDashboard = true
-                    } label: {
-                        HStack(spacing: 8) {
-                            Text(member.avatarEmoji)
-                                .font(.title2)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Words Learned: \(wordsLearnedCount)")
-                                    .font(.headline)
-                                Text("Tap for Topic Milestones")
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(Capsule().fill(.ultraThinMaterial))
-                    }
-                    .buttonStyle(.plain)
-
-                    Spacer()
-
-                    parentExitButton
-                }
-                .padding(.horizontal, 20)
-                .padding(.top, 12)
-
-                // Star Jar Progress Bar (5 stars = celebration!)
-                HStack(spacing: 10) {
-                    ForEach(0..<starsPerJar, id: \.self) { index in
-                        Image(systemName: index < starJarCount ? "star.fill" : "star")
-                            .font(.title2)
-                            .foregroundStyle(index < starJarCount ? .yellow : .secondary.opacity(0.4))
-                            .scaleEffect(index < starJarCount ? 1.1 : 1.0)
-                            .animation(.spring(response: 0.3, dampingFraction: 0.6), value: starJarCount)
-                    }
-                    Text("\(starJarCount)/\(starsPerJar)")
-                        .font(.subheadline.bold().monospacedDigit())
-                        .foregroundStyle(.orange)
-                }
-                .padding(.horizontal, 18)
-                .padding(.vertical, 8)
-                .background(Capsule().fill(.regularMaterial))
-
-                Spacer()
-
-                if let card = currentCard {
-                    Button {
-                        playAndCelebrate(card)
-                    } label: {
-                        VStack(spacing: 16) {
-                            CardArtworkView(card: card, packManager: coordinator.packManager, size: 220)
-
-                            Text(card.englishText)
-                                .font(.system(size: 40, weight: .heavy, design: .rounded))
-                                .foregroundStyle(.primary)
-                                .multilineTextAlignment(.center)
-
-                            VStack(spacing: 6) {
-                                Text(card.spanishText)
-                                    .font(.title2.bold())
-                                    .foregroundStyle(.orange)
-                                Text("\(card.mandarinCharacters) · \(card.mandarinPinyin)")
-                                    .font(.title2.bold())
-                                    .foregroundStyle(.red)
-                                if coordinator.toisanEnabled, let toisan = card.toisanCharacters {
-                                    Text("台山: \(toisan) (\(card.toisanPhonetic ?? ""))")
-                                        .font(.headline)
-                                        .foregroundStyle(.purple)
+        GeometryReader { geometry in
+            ScrollView {
+                VStack(spacing: 18) {
+                    HStack {
+                        Button {
+                            showParentDashboard = true
+                        } label: {
+                            HStack {
+                                ProfileAvatar(member: member)
+                                VStack(alignment: .leading) {
+                                    Text("\(wordsLearnedCount) words learned").bold()
+                                    Text("Topic milestones").font(.subheadline).foregroundStyle(StudyStyle.muted)
                                 }
                             }
+                        }.buttonStyle(.plain)
+                        Spacer()
+                        parentExitButton
+                    }
+                    VStack(spacing: 6) {
+                        HStack(spacing: 7) {
+                            ForEach(0..<starsPerJar, id: \.self) { index in
+                                Image(systemName: index < starJarCount ? "star.fill" : "star")
+                                    .font(.title)
+                                    .foregroundStyle(StudyStyle.gold)
+                            }
+                        }.accessibilityHidden(true)
+                        Text(starJarCount == starsPerJar ? "Amazing work!" : "\(starJarCount) of \(starsPerJar) stars")
+                            .font(.footnote).foregroundStyle(StudyStyle.muted)
+                    }
+                    if let card = currentCard {
+                        VStack(spacing: 10) {
+                            Button {
+                                playAndCelebrate(card)
+                            } label: {
+                                CardArtworkView(card: card, packManager: coordinator.packManager,
+                                                size: min(270, max(175, geometry.size.height * 0.31)))
+                            }
+                            .accessibilityLabel("Play all languages for \(card.englishText)")
+                            HStack {
+                                Text(card.englishText).font(.system(size: wordSize, weight: .bold))
+                                    .multilineTextAlignment(.center)
+                                RoundButton(icon: "speaker.wave.2.fill", label: "Listen in English",
+                                            fill: .clear, color: StudyStyle.lavender) {
+                                    coordinator.audioService.speak(text: card.englishText, languageCode: "en-US")
+                                }
+                            }
+                            TranslationRows(coordinator: coordinator, card: card)
                         }
-                        .frame(maxWidth: 540)
-                        .padding(24)
-                        .background(
-                            RoundedRectangle(cornerRadius: 32)
-                                .fill(.regularMaterial)
-                                .shadow(color: .black.opacity(0.08), radius: 16, y: 8)
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .padding(.horizontal, 20)
-                }
-
-                Spacer()
-
-                HStack(spacing: 28) {
-                    Button {
-                        currentIndex = (currentIndex - 1 + max(cards.count, 1)) % max(cards.count, 1)
-                    } label: {
-                        Image(systemName: "arrow.left.circle.fill")
-                            .font(.system(size: 54))
-                    }
-
-                    Button {
-                        currentIndex = Int.random(in: 0..<max(cards.count, 1))
-                        if let card = currentCard {
-                            playAndCelebrate(card)
+                        .buttonStyle(.plain)
+                        .studyCard()
+                        .simultaneousGesture(DragGesture(minimumDistance: 40).onEnded { drag in
+                            let delta = drag.translation
+                            guard abs(delta.width) > 55, abs(delta.width) > abs(delta.height) else { return }
+                            step(delta.width < 0 ? 1 : -1)
+                        })
+                        HStack {
+                            Spacer()
+                            RoundButton(icon: "chevron.left", label: "Previous", size: 59, fill: StudyStyle.violet) {
+                                step(-1)
+                            }
+                            Spacer()
+                            RoundButton(icon: "shuffle", label: "Shuffle", size: 59, fill: StudyStyle.gold,
+                                        color: Color(hex: "#362415")) {
+                                let count = deck.count
+                                guard count > 0 else { return }
+                                let offset = count > 1 ? Int.random(in: 1..<count) : 0
+                                currentIndex = (currentIndex + offset) % count
+                                if let card = currentCard { playAndCelebrate(card) }
+                            }
+                            Spacer()
+                            RoundButton(icon: "chevron.right", label: "Next", size: 59, fill: StudyStyle.violet) {
+                                step(1)
+                            }
+                            Spacer()
                         }
-                    } label: {
-                        Image(systemName: "shuffle.circle.fill")
-                            .font(.system(size: 62))
-                            .foregroundStyle(.orange)
-                    }
-
-                    Button {
-                        currentIndex = (currentIndex + 1) % max(cards.count, 1)
-                    } label: {
-                        Image(systemName: "arrow.right.circle.fill")
-                            .font(.system(size: 54))
+                    } else {
+                        Text("Choose a topic with cards").studyPanel()
                     }
                 }
-                .padding(.bottom, 28)
+                .padding(18)
+                .frame(maxWidth: 500)
+                .frame(maxWidth: .infinity)
             }
-
-            if showConfettiBurst {
-                ConfettiBurstView()
-                    .allowsHitTesting(false)
+        }
+        .onAppear { topicID = coordinator.childTopicID }
+        .overlay {
+            if showConfettiBurst && !reduceMotion {
+                ConfettiBurstView().allowsHitTesting(false)
             }
-
             if showStarCelebration {
-                VStack(spacing: 8) {
-                    Image(systemName: starJarCount == 0 ? "party.popper.fill" : "star.fill")
-                        .font(.system(size: 92))
-                        .foregroundStyle(.yellow)
-                        .shadow(color: .orange, radius: 12)
-                    Text(starJarCount == 0 ? "Star Jar Full! +XP" : "Great Job!")
-                        .font(.title.bold())
-                        .foregroundStyle(.orange)
-                }
-                .padding(24)
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 28))
-                .transition(.scale.combined(with: .opacity))
+                Text(starJarCount == starsPerJar ? "🎉 Star jar full!" : "⭐ Great job!")
+                    .font(.title2.bold()).padding(20)
+                    .background(StudyStyle.raised, in: Capsule())
+                    .allowsHitTesting(false)
             }
         }
         .sheet(isPresented: $showParentDashboard) {
-            ParentMilestonesSheet(coordinator: coordinator, member: member)
+            ParentMilestonesSheet(coordinator: coordinator, member: member) { id in
+                topicID = id
+                currentIndex = 0
+                showParentDashboard = false
+            }
         }
+        .sheet(isPresented: $showExit) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    SheetHeader(title: "Return to Study?")
+                    Text("For grown-ups · What is \(challenge) + 3?").foregroundStyle(StudyStyle.muted)
+                    if retry { Text("Try again").foregroundStyle(StudyStyle.gold) }
+                    HStack {
+                        ForEach(answers, id: \.self) { answer in
+                            Button("\(answer)") {
+                                if answer == challenge + 3 {
+                                    showExit = false
+                                    exit()
+                                } else {
+                                    retry = true
+                                    newChallenge()
+                                }
+                            }.buttonStyle(StudyAction(fill: StudyStyle.raised))
+                        }
+                    }
+                }
+                .studySheet()
+            }
+            .presentationDetents([.medium, .large])
+        }
+        .onDisappear { stopExitTimer() }
+    }
+
+    private func newChallenge() {
+        challenge = Int.random(in: 2...8)
+        answers = [challenge + 2, challenge + 3, challenge + 5].shuffled()
+    }
+
+    private func exit() {
+        stopExitTimer()
+        coordinator.audioService.stopAll()
+        coordinator.isChildModeActive = false
+        coordinator.studyTopicID = topicID
+        coordinator.childTopicID = nil
+        coordinator.selectedTab = .study
     }
 
     private var parentExitButton: some View {
-        VStack(spacing: 4) {
-            ZStack {
-                Circle()
-                    .stroke(Color.secondary.opacity(0.3), lineWidth: 4)
-                    .frame(width: 44, height: 44)
-                Circle()
-                    .trim(from: 0, to: exitHoldProgress)
-                    .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 4, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                    .frame(width: 44, height: 44)
-                Image(systemName: "lock.open.fill")
-                    .font(.body)
-            }
-            Text("Hold 3s")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
+        Button {
+            newChallenge()
+            retry = false
+            showExit = true
+        } label: {
+            Image(systemName: "lock")
+                .frame(width: 44, height: 44)
+                .background(StudyStyle.surface, in: Circle())
+                .overlay(Circle().trim(from: 0, to: exitHoldProgress)
+                    .stroke(StudyStyle.lavender, lineWidth: 3).rotationEffect(.degrees(-90)))
         }
-        .contentShape(Rectangle())
-        .onLongPressGesture(minimumDuration: 3.0, maximumDistance: 40) {
-            stopExitTimer()
-            coordinator.audioService.stopAll()
-            coordinator.isChildModeActive = false
-        } onPressingChanged: { pressing in
-            if pressing {
-                startExitTimer()
-            } else {
-                stopExitTimer()
-            }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Exit child mode")
+        .accessibilityHint("Tap for a math question or hold for three seconds")
+        .onLongPressGesture(minimumDuration: 3, perform: exit) { pressing in
+            if pressing { startExitTimer() } else { stopExitTimer() }
         }
+    }
+
+    private func step(_ delta: Int) {
+        guard !deck.isEmpty else { return }
+        currentIndex = (currentIndex % deck.count + delta + deck.count) % deck.count
+        if let card = currentCard {
+            coordinator.audioService.speak(text: card.englishText, languageCode: "en-US")
+        }
+        if delta == 1 { earnStar() }
     }
 
     private func startExitTimer() {
@@ -249,69 +250,53 @@ public struct ChildModeView: View {
         )
         _ = try? coordinator.repository.recordPractice(member: member, card: card, markMastered: false)
 
-        starJarCount += 1
-        let jarCompleted = starJarCount >= starsPerJar
-        if jarCompleted {
-            starJarCount = 0
-            showConfettiBurst = true
-            let notif = UINotificationFeedbackGenerator()
-            notif.notificationOccurred(.success)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) {
-                showConfettiBurst = false
-            }
-        }
+        earnStar()
+    }
 
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.6)) {
-            showStarCelebration = true
+    private func earnStar() {
+        starJarCount = starJarCount % starsPerJar + 1
+        if starJarCount == starsPerJar {
+            showConfettiBurst = true
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) { showConfettiBurst = false }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) {
-            withAnimation {
-                showStarCelebration = false
-            }
-        }
+        showStarCelebration = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) { showStarCelebration = false }
     }
 }
 
-private struct ParentMilestonesSheet: View {
+struct ParentMilestonesSheet: View {
     @ObservedObject var coordinator: AppCoordinator
     let member: FamilyMember
-    @Environment(\.dismiss) private var dismiss
+    let select: (String) -> Void
 
     var body: some View {
         let breakdown = (try? coordinator.repository.masteredCountByTopic(for: member)) ?? []
-        NavigationStack {
-            List {
-                Section("Summary") {
-                    LabeledContent("Total XP", value: "\(member.xpPoints) XP")
-                    LabeledContent("Current Streak", value: "\(member.currentStreak) days")
-                    LabeledContent("Daily Goal", value: "\(coordinator.repository.gamification.currentDailyXP(for: member)) / \(member.dailyXPGoal) XP")
-                }
-
-                Section("Words Learned by Topic") {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                SheetHeader(title: "Topic Milestones")
+                Text("\(member.name) · \(member.xpPoints) XP · \(member.currentStreak)d streak")
+                Text("Daily goal · \(coordinator.repository.gamification.currentDailyXP(for: member)) / \(member.dailyXPGoal) XP")
+                    .foregroundStyle(StudyStyle.muted)
+                VStack(spacing: 0) {
                     ForEach(breakdown, id: \.topic.id) { item in
-                        VStack(alignment: .leading, spacing: 6) {
+                        Button { select(item.topic.id) } label: {
                             HStack {
-                                Label(item.topic.title, systemImage: item.topic.iconName)
-                                    .font(.subheadline.weight(.semibold))
-                                Spacer()
-                                Text("\(item.mastered) / \(item.total)")
-                                    .font(.caption.monospacedDigit())
-                                    .foregroundStyle(.secondary)
+                                Text(StudyStyle.symbol(for: item.topic.id)).font(.title2)
+                                VStack(alignment: .leading) {
+                                    Text(StudyStyle.title(item.topic.title)).font(.subheadline.bold())
+                                    StudyProgress(value: item.mastered, total: item.total)
+                                }
+                                Text("\(item.mastered)/\(item.total)").font(.footnote).foregroundStyle(StudyStyle.muted)
                             }
-                            ProgressView(value: Double(item.mastered), total: Double(max(1, item.total)))
-                                .tint(Color(hex: item.topic.themeColorHex))
+                            .padding(.vertical, 14)
+                            .contentShape(Rectangle())
                         }
-                        .padding(.vertical, 2)
+                        .disabled(item.total == 0)
+                        Divider()
                     }
-                }
-            }
-            .navigationTitle("\(member.name)'s Milestones")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                }
-            }
+                }.buttonStyle(.plain).studyPanel()
+            }.studySheet()
         }
     }
 }

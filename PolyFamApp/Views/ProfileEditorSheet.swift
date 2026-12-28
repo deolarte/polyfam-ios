@@ -9,7 +9,7 @@ public struct ProfileEditorSheet: View {
     @State private var name: String = ""
     @State private var selectedEmoji: String = "🐻"
     @State private var selectedColorHex: String = "#4F46E5"
-    @State private var role: FamilyRole = .child
+    @State private var role: FamilyRole = .adult
     @State private var dailyXPGoal: Int = 50
     @State private var showToisan: Bool = true
     @State private var showPhonetics: Bool = true
@@ -32,127 +32,95 @@ public struct ProfileEditorSheet: View {
 
     public var body: some View {
         NavigationStack {
-            Form {
-                Section {
-                    HStack {
-                        Spacer()
-                        ZStack {
-                            Circle()
-                                .fill(Color(hex: selectedColorHex).gradient)
-                                .frame(width: 92, height: 92)
-                                .shadow(color: Color(hex: selectedColorHex).opacity(0.35), radius: 10, y: 4)
-                            Text(selectedEmoji)
-                                .font(.system(size: 48))
-                        }
-                        Spacer()
-                    }
-                    .listRowBackground(Color.clear)
-
-                    TextField("Profile Name", text: $name)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    TextField("Profile name", text: $name)
                         .font(.headline)
-                }
-
-                Section("Choose Avatar") {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 46), spacing: 10)], spacing: 10) {
-                        ForEach(avatarChoices, id: \.self) { emoji in
-                            Button {
-                                selectedEmoji = emoji
-                            } label: {
-                                Text(emoji)
-                                    .font(.title2)
-                                    .frame(width: 44, height: 44)
-                                    .background(
-                                        Circle()
-                                            .fill(selectedEmoji == emoji ? Color(hex: selectedColorHex).opacity(0.22) : Color(.tertiarySystemFill))
-                                    )
-                                    .overlay(
-                                        Circle()
-                                            .strokeBorder(selectedEmoji == emoji ? Color(hex: selectedColorHex) : .clear, lineWidth: 2)
-                                    )
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(.vertical, 4)
-
-                    HStack(spacing: 12) {
-                        ForEach(Color.avatarPalette, id: \.self) { hex in
-                            Button {
-                                selectedColorHex = hex
-                            } label: {
-                                Circle()
-                                    .fill(Color(hex: hex))
-                                    .frame(width: 28, height: 28)
-                                    .overlay(
-                                        Image(systemName: "checkmark")
-                                            .font(.caption.bold())
-                                            .foregroundStyle(.white)
-                                            .opacity(selectedColorHex == hex ? 1 : 0)
-                                    )
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 4)
-                }
-
-                Section("Role & Daily Goal") {
+                        .padding(14)
+                        .background(StudyStyle.raised, in: RoundedRectangle(cornerRadius: 12))
                     Picker("Role", selection: $role) {
                         ForEach(FamilyRole.allCases, id: \.self) { option in
                             Text(option.displayName).tag(option)
                         }
                     }
                     .pickerStyle(.segmented)
-
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Text("Daily XP Goal")
-                            Spacer()
-                            Text("\(dailyXPGoal) XP / day")
-                                .font(.subheadline.bold())
-                                .foregroundStyle(.indigo)
+                    VStack(spacing: 12) {
+                        Text(selectedEmoji)
+                            .font(.system(size: 40))
+                            .frame(width: 72, height: 72)
+                            .background(Color(hex: selectedColorHex).gradient, in: Circle())
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 8)], spacing: 8) {
+                            ForEach(avatarChoices, id: \.self) { emoji in
+                                Button {
+                                    selectedEmoji = emoji
+                                } label: {
+                                    Text(emoji)
+                                        .font(.title2)
+                                        .frame(width: 44, height: 44)
+                                        .background(StudyStyle.raised, in: Circle())
+                                        .overlay(Circle().stroke(selectedEmoji == emoji ? StudyStyle.lavender : .clear, lineWidth: 2))
+                                }
+                                .accessibilityAddTraits(selectedEmoji == emoji ? .isSelected : [])
+                            }
+                            ForEach(Color.avatarPalette, id: \.self) { hex in
+                                Button {
+                                    selectedColorHex = hex
+                                } label: {
+                                    Circle().fill(Color(hex: hex))
+                                        .frame(width: 29, height: 29)
+                                        .overlay {
+                                            if selectedColorHex == hex {
+                                                Image(systemName: "checkmark").foregroundStyle(.white)
+                                            }
+                                        }
+                                        .frame(width: 44, height: 44)
+                                        .contentShape(Rectangle())
+                                }
+                                .accessibilityLabel("Avatar color \(hex)")
+                                .accessibilityAddTraits(selectedColorHex == hex ? .isSelected : [])
+                            }
                         }
+                        .buttonStyle(.plain)
+                    }
+                    .studyPanel()
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Daily XP Goal").font(.headline)
                         Picker("Daily XP Goal", selection: $dailyXPGoal) {
                             ForEach(goalOptions, id: \.self) { goal in
                                 Text("\(goal) XP").tag(goal)
                             }
-                        }
-                        .pickerStyle(.segmented)
+                        }.pickerStyle(.segmented)
+                        Divider()
+                        Toggle("Show Toisan (Taishanese)", isOn: $showToisan)
+                        Divider()
+                        Toggle("Show IPA & Phonetic Guides", isOn: $showPhonetics)
+                        Divider()
+                        Toggle("Auto-Play Audio on New Card", isOn: $autoPlayAudio)
+                    }
+                    .tint(StudyStyle.violet)
+                    .studyPanel()
+                    Button(memberToEdit == nil ? "Add profile" : "Save changes", action: saveProfile)
+                        .buttonStyle(StudyAction())
+                        .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    if memberToEdit != nil && canDeleteProfile {
+                        Button("Delete Profile", role: .destructive) { showDeleteConfirmation = true }
+                            .frame(maxWidth: .infinity, minHeight: 44)
                     }
                 }
-
-                Section("Language & Audio Settings") {
-                    Toggle("Show Toisan (Taishanese)", isOn: $showToisan)
-                    Toggle("Show IPA & Phonetic Guides", isOn: $showPhonetics)
-                    Toggle("Auto-Play Audio on New Card", isOn: $autoPlayAudio)
-                }
-
-                if memberToEdit != nil && canDeleteProfile {
-                    Section {
-                        Button(role: .destructive) {
-                            showDeleteConfirmation = true
-                        } label: {
-                            Label("Delete Profile", systemImage: "trash")
-                                .frame(maxWidth: .infinity, alignment: .center)
-                        }
-                    } footer: {
-                        Text("Removes this profile and its local XP and word progress from this device.")
-                    }
-                }
+                .padding(20)
+                .frame(maxWidth: 500)
+                .frame(maxWidth: .infinity)
             }
-            .navigationTitle(memberToEdit == nil ? "New Profile" : "Edit Profile")
+            .scrollDismissesKeyboard(.interactively)
+            .background(StudyStyle.background)
+            .tint(StudyStyle.lavender)
+            .navigationTitle(memberToEdit == nil ? "Add Family Profile" : "Edit Profile")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        saveProfile()
-                    }
-                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
+
             }
             .onAppear {
                 if let member = memberToEdit {
@@ -176,6 +144,9 @@ public struct ProfileEditorSheet: View {
                 Text("This permanently deletes this profile's progress on this device.")
             }
         }
+        .preferredColorScheme(.dark)
+        .presentationCornerRadius(29)
+        .presentationDragIndicator(.visible)
     }
 
     private func saveProfile() {

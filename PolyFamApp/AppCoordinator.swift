@@ -16,6 +16,27 @@ public final class AppCoordinator: ObservableObject {
     @Published public var activeXPToast: XPToastPayload?
     @Published public var selectedTab: AppTab = .study
     @Published public var requestedStudyTopicID: String?
+    var childTopicID: String?
+    var studyTopicID: String?
+    @Published var showProfiles = false
+    @Published var showStudyOptions = false
+    @Published var savedOnly = false
+    @Published var unmasteredOnly = false
+    @Published var showAllLanguages = false
+    @Published var notice: String?
+
+    func resetFilters() {
+        savedOnly = false
+        unmasteredOnly = false
+    }
+
+    func showNotice(_ message: String) {
+        notice = message
+        Task {
+            try? await Task.sleep(for: .seconds(1.9))
+            if notice == message { notice = nil }
+        }
+    }
 
     public let repository: PolyFamRepository
     public let packManager: PackDownloadManager
@@ -72,7 +93,10 @@ public final class AppCoordinator: ObservableObject {
         do {
             try repository.seedIfNeeded()
             if selectedMember == nil {
-                selectedMember = try repository.fetchFamilyMembers().first
+                let members = try repository.fetchFamilyMembers()
+                if let member = members.first(where: { $0.role == .adult }) ?? members.first {
+                    selectMember(member)
+                }
             }
         } catch {
             print("PolyFam bootstrap error: \(error.localizedDescription)")
@@ -87,6 +111,13 @@ public final class AppCoordinator: ObservableObject {
     }
 
     public func selectMember(_ member: FamilyMember) {
+        if selectedMember?.id != member.id {
+            resetFilters()
+            studyTopicID = nil
+            childTopicID = nil
+            showAllLanguages = false
+            audioService.stopAll()
+        }
         selectedMember = member
         isChildModeActive = (member.role == .child)
         authManager.linkActiveMemberIfSignedIn(member, repository: repository)
@@ -108,6 +139,7 @@ public final class AppCoordinator: ObservableObject {
     }
 
     public func openTopic(_ topicID: String) {
+        resetFilters()
         requestedStudyTopicID = topicID
         selectedTab = .study
     }

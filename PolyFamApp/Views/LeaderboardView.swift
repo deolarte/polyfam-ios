@@ -3,6 +3,7 @@ import SwiftData
 import SwiftUI
 
 private enum LeaderboardMetric: String, CaseIterable {
+    case today = "Today"
     case weeklyXP = "This Week"
     case allTimeXP = "All-Time XP"
     case streak = "Streak"
@@ -14,8 +15,9 @@ public struct LeaderboardView: View {
     @Query(sort: \FamilyMember.xpPoints, order: .reverse) private var members: [FamilyMember]
     @Query private var progressEntries: [WordProgress]
 
-    @State private var selectedMetric: LeaderboardMetric = .weeklyXP
-    @State private var showEditProfile: Bool = false
+    @State private var selectedMetric: LeaderboardMetric = .today
+    @State private var showEditProfile = false
+    @State private var milestones = false
 
     public init(coordinator: AppCoordinator) {
         self.coordinator = coordinator
@@ -28,6 +30,7 @@ public struct LeaderboardView: View {
     private func metricValue(for member: FamilyMember) -> Int {
         let engine = coordinator.repository.gamification
         switch selectedMetric {
+        case .today: return engine.currentDailyXP(for: member)
         case .weeklyXP: return engine.currentWeeklyXP(for: member)
         case .allTimeXP: return member.xpPoints
         case .streak: return member.currentStreak
@@ -38,7 +41,7 @@ public struct LeaderboardView: View {
     private func metricDisplay(for member: FamilyMember) -> String {
         let value = metricValue(for: member)
         switch selectedMetric {
-        case .weeklyXP, .allTimeXP: return "\(value) XP"
+        case .today, .weeklyXP, .allTimeXP: return "\(value) XP"
         case .streak: return "\(value)d"
         case .mastered: return "\(value) words"
         }
@@ -53,41 +56,64 @@ public struct LeaderboardView: View {
     }
 
     public var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 20) {
-                    if let active = coordinator.selectedMember {
-                        dailyGoalCard(for: active)
-                    }
-
-                    Picker("Leaderboard Metric", selection: $selectedMetric) {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Family Progress").font(.title.bold()).tracking(-0.8)
+                    Text("A little practice every day.").font(.subheadline).foregroundStyle(StudyStyle.muted)
+                }
+                if let active = coordinator.selectedMember {
+                    dailyGoalCard(for: active)
+                }
+                HStack {
+                    Text("Rankings").font(.headline)
+                    Spacer()
+                    Picker("Leaderboard metric", selection: $selectedMetric) {
                         ForEach(LeaderboardMetric.allCases, id: \.self) { metric in
                             Text(metric.rawValue).tag(metric)
                         }
                     }
-                    .pickerStyle(.segmented)
-                    .padding(.horizontal)
-
-                    if rankedMembers.count >= 2 {
-                        podiumView(members: rankedMembers)
-                            .padding(.horizontal)
-                    }
-
-                    rankedListSection
-                        .padding(.horizontal)
-
-                    if let active = coordinator.selectedMember {
-                        badgesSection(for: active)
-                            .padding(.horizontal)
-                    }
+                    .pickerStyle(.menu)
                 }
-                .padding(.vertical, 12)
-            }
-            .navigationTitle("Family Progress")
-            .contentMargins(.bottom, 90, for: .scrollContent)
-            .sheet(isPresented: $showEditProfile) {
+                VStack(spacing: 0) {
+                    ForEach(Array(rankedMembers.enumerated()), id: \.element.id) { index, member in
+                        if index > 0 { Divider() }
+                        Button {
+                            coordinator.selectMember(member)
+                        } label: {
+                            HStack(spacing: 10) {
+                                Text("\(index + 1)").font(.footnote).foregroundStyle(StudyStyle.muted)
+                                ProfileAvatar(member: member, size: 40)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(member.name).font(.subheadline.bold())
+                                    Text("\(masteredCount(for: member)) mastered · \(member.currentStreak)d streak")
+                                        .font(.caption).foregroundStyle(StudyStyle.muted)
+                                }
+                                Spacer(minLength: 0)
+                                Text(metricDisplay(for: member)).font(.caption.bold())
+                                    .foregroundStyle(StudyStyle.lavender)
+                                    .padding(8).background(Color(hex: "#36334E"), in: Capsule())
+                            }.padding(.vertical, 14).contentShape(Rectangle())
+                        }.accessibilityHint("Switch profile")
+                    }
+                }.buttonStyle(.plain).studyPanel()
                 if let active = coordinator.selectedMember {
-                    ProfileEditorSheet(coordinator: coordinator, memberToEdit: active)
+                    badgesSection(for: active)
+                }
+                Button("Manage profiles") { coordinator.showProfiles = true }
+                    .buttonStyle(StudyAction(fill: StudyStyle.raised))
+            }
+            .padding(.horizontal, 18)
+            .padding(.bottom, 16)
+        }
+        .sheet(isPresented: $showEditProfile) {
+            ProfileEditorSheet(coordinator: coordinator, memberToEdit: coordinator.selectedMember)
+        }
+        .sheet(isPresented: $milestones) {
+            if let member = coordinator.selectedMember {
+                ParentMilestonesSheet(coordinator: coordinator, member: member) { id in
+                    milestones = false
+                    coordinator.openTopic(id)
                 }
             }
         }
@@ -97,176 +123,56 @@ public struct LeaderboardView: View {
         let engine = coordinator.repository.gamification
         let dailyXP = engine.currentDailyXP(for: member)
         let progress = engine.dailyGoalProgress(for: member)
-
-        return HStack(spacing: 16) {
-            ZStack {
-                Circle()
-                    .stroke(Color.indigo.opacity(0.18), lineWidth: 10)
-                    .frame(width: 74, height: 74)
-                Circle()
-                    .trim(from: 0, to: progress)
-                    .stroke(Color.indigo.gradient, style: StrokeStyle(lineWidth: 10, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                    .frame(width: 74, height: 74)
-                    .animation(.spring(response: 0.45), value: progress)
-                Text("\(Int(progress * 100))%")
-                    .font(.subheadline.bold().monospacedDigit())
-            }
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text("\(member.name)'s Daily Goal")
-                    .font(.headline)
-                Text("\(dailyXP) / \(member.dailyXPGoal) XP today")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                HStack(spacing: 10) {
-                    Label("\(member.currentStreak)d streak", systemImage: "flame.fill")
-                        .font(.caption.bold())
-                        .foregroundStyle(.orange)
-                    Label("\(masteredCount(for: member)) mastered", systemImage: "checkmark.seal.fill")
-                        .font(.caption.bold())
-                        .foregroundStyle(.green)
-                }
-            }
-
-            Spacer()
-
-            Button("Goal") {
-                showEditProfile = true
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-        }
-        .padding(16)
-        .background(RoundedRectangle(cornerRadius: 20).fill(Color(.secondarySystemBackground)))
-        .padding(.horizontal)
-    }
-
-    private func podiumView(members: [FamilyMember]) -> some View {
-        let topThree = Array(members.prefix(3))
-        let order: [Int] = topThree.count == 3 ? [1, 0, 2] : [0, 1]
-
-        return HStack(alignment: .bottom, spacing: 12) {
-            ForEach(order, id: \.self) { rankIndex in
-                let member = topThree[rankIndex]
-                let height: CGFloat = rankIndex == 0 ? 82 : (rankIndex == 1 ? 68 : 56)
-                let medalColor: Color = rankIndex == 0 ? .yellow : (rankIndex == 1 ? .gray : .orange)
-
-                VStack(spacing: 6) {
-                    ZStack {
-                        Circle()
-                            .fill(Color(hex: member.avatarBackgroundHex).gradient)
-                            .frame(width: rankIndex == 0 ? 60 : 50, height: rankIndex == 0 ? 60 : 50)
-                        Text(member.avatarEmoji)
-                            .font(rankIndex == 0 ? .title : .title2)
-                    }
-                    Text(member.name)
-                        .font(.caption.bold())
-                        .lineLimit(1)
-                    Text(metricDisplay(for: member))
-                        .font(.caption2.bold())
-                        .foregroundStyle(.secondary)
-
-                    ZStack(alignment: .top) {
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(medalColor.opacity(0.25))
-                            .frame(height: height)
-                        VStack(spacing: 4) {
-                            Text("#\(rankIndex + 1)")
-                                .font(.headline.bold())
-                            Text(metricDisplay(for: member))
-                                .font(.caption2.bold().monospacedDigit())
-                            Label("\(member.currentStreak)d", systemImage: "flame.fill")
-                                .font(.caption2.bold())
-                        }
-                        .foregroundStyle(medalColor == .yellow ? .orange : medalColor)
-                        .padding(.top, 8)
-                    }
-                }
-                .frame(maxWidth: .infinity)
-            }
-        }
-        .padding(16)
-        .background(RoundedRectangle(cornerRadius: 20).fill(Color(.secondarySystemBackground)))
-    }
-
-    private var rankedListSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Rankings")
-                .font(.headline)
-
-            ForEach(Array(rankedMembers.enumerated()), id: \.element.id) { index, member in
-                HStack(spacing: 12) {
-                    Text("#\(index + 1)")
-                        .font(.headline.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                        .frame(width: 30)
-
-                    ZStack {
-                        Circle()
-                            .fill(Color(hex: member.avatarBackgroundHex).gradient)
-                            .frame(width: 44, height: 44)
-                        Text(member.avatarEmoji)
-                            .font(.title3)
-                    }
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(member.name)
-                            .font(.headline)
-                        Text("\(masteredCount(for: member)) mastered · \(member.currentStreak)d streak")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-
+        return Button {
+            showEditProfile = true
+        } label: {
+            VStack(alignment: .leading, spacing: 9) {
+                HStack {
+                    Text("Daily goal").font(.title3.bold())
                     Spacer()
-
-                    Text(metricDisplay(for: member))
-                        .font(.subheadline.bold().monospacedDigit())
-                        .foregroundStyle(.indigo)
+                    Text("\(Int(progress * 100))%").bold().foregroundStyle(StudyStyle.mint)
                 }
-                .padding(12)
-                .background(RoundedRectangle(cornerRadius: 16).fill(Color(.secondarySystemBackground)))
-            }
-        }
+                Text("\(dailyXP) / \(member.dailyXPGoal) XP today").font(.subheadline).foregroundStyle(StudyStyle.muted)
+                StudyProgress(value: dailyXP, total: member.dailyXPGoal)
+            }.studyPanel()
+        }.buttonStyle(.plain).accessibilityHint("Edit daily goal")
     }
 
     private func badgesSection(for member: FamilyMember) -> some View {
-        let badges = coordinator.repository.gamification.badges(
-            for: member,
-            masteredCount: masteredCount(for: member)
-        )
-
-        return VStack(alignment: .leading, spacing: 10) {
-            Text("Milestone Badges")
-                .font(.headline)
-
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-                ForEach(badges) { badge in
-                    HStack(spacing: 10) {
-                        Image(systemName: badge.systemImage)
-                            .font(.title2)
-                            .foregroundStyle(badge.isUnlocked ? Color(hex: badge.colorHex) : .secondary.opacity(0.4))
-                            .frame(width: 36, height: 36)
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(badge.title)
-                                .font(.caption.bold())
-                                .foregroundStyle(badge.isUnlocked ? .primary : .secondary)
-                            Text(badge.subtitle)
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(2)
-                        }
-                        Spacer()
-                    }
-                    .padding(10)
-                    .background(
-                        RoundedRectangle(cornerRadius: 14)
-                            .fill(Color(.secondarySystemBackground))
-                            .opacity(badge.isUnlocked ? 1.0 : 0.6)
-                    )
+        let count = masteredCount(for: member)
+        let badges = coordinator.repository.gamification.badges(for: member, masteredCount: count)
+        return VStack(alignment: .leading, spacing: 12) {
+            Text("Milestone Badges").font(.headline)
+            VStack(spacing: 0) {
+                badge("🌱", title: "First steps", subtitle: "Master your first word", unlocked: count > 0)
+                ForEach(badges) { item in
+                    Divider()
+                    badge(item.id == "first-10-words" ? "⭐" : nil,
+                          title: item.id == "first-10-words" ? "Word explorer" : item.title,
+                          subtitle: item.id == "first-10-words" ? "\(min(10, count)) of 10 words mastered" : item.subtitle,
+                          unlocked: item.isUnlocked, icon: item.systemImage, color: Color(hex: item.colorHex))
                 }
-            }
+            }.studyPanel()
         }
+    }
+
+    private func badge(_ emoji: String?, title: String, subtitle: String, unlocked: Bool,
+                       icon: String = "", color: Color = .white) -> some View {
+        Button { milestones = true } label: {
+            HStack(spacing: 12) {
+                if let emoji {
+                    Text(emoji).font(.title2)
+                } else {
+                    Image(systemName: icon).font(.title2).foregroundStyle(color)
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title).font(.subheadline.bold())
+                    Text(subtitle).font(.footnote).foregroundStyle(StudyStyle.muted)
+                }
+                Spacer()
+                Image(systemName: unlocked ? "checkmark.circle.fill" : "chevron.right")
+                    .foregroundStyle(unlocked ? StudyStyle.mint : StudyStyle.muted)
+            }.padding(.vertical, 14).contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityHint("Show topic milestones")
     }
 }

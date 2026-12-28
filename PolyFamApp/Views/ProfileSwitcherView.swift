@@ -17,69 +17,50 @@ public struct ProfileSwitcherView: View {
     }
 
     public var body: some View {
-        NavigationStack {
-            VStack(spacing: 20) {
-                VStack(spacing: 8) {
-                        Text("PolyFam")
-                        .font(.largeTitle.bold())
-                    Text("Choose who is learning today")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                    SyncStatusPill(status: coordinator.authManager.syncStatus)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                if coordinator.selectedMember == nil {
+                    Text("Profiles").font(.title2.bold())
+                } else {
+                    SheetHeader(title: "Profiles")
                 }
-                .padding(.top, 16)
-
-                ScrollView {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 16)], spacing: 16) {
-                        ForEach(members) { member in
-                            ZStack(alignment: .topTrailing) {
-                                Button {
-                                    coordinator.selectMember(member)
-                                    onContinue()
-                                } label: {
-                                    VStack(spacing: 10) {
-                                        ZStack {
-                                            Circle()
-                                                .fill(Color(hex: member.avatarBackgroundHex).gradient)
-                                                .frame(width: 68, height: 68)
-                                            Text(member.avatarEmoji)
-                                                .font(.system(size: 36))
-                                        }
-                                        Text(member.name)
-                                            .font(.headline)
-                                            .lineLimit(1)
-                                        Text(member.role.displayName)
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
-                                        HStack(spacing: 8) {
-                            Label("\(coordinator.repository.gamification.currentWeeklyXP(for: member))", systemImage: "star.fill")
-                                            Label("\(member.currentStreak)d", systemImage: "flame.fill")
-                                        }
-                                        .font(.caption2.bold())
-                                        .foregroundStyle(.orange)
-                                    }
-                                    .frame(maxWidth: .infinity)
-                                    .padding()
-                                    .background(RoundedRectangle(cornerRadius: 18).fill(Color(.secondarySystemBackground)))
-                                }
-                                .buttonStyle(.plain)
-
-                                Button {
-                                    editingMember = member
-                                } label: {
-                                    Image(systemName: "pencil.circle.fill")
-                                        .font(.title3)
-                                        .foregroundStyle(.secondary)
-                                        .padding(8)
-                                }
-                                .buttonStyle(.plain)
+                Text("Choose who is learning today.").foregroundStyle(StudyStyle.muted)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 12)], spacing: 12) {
+                    ForEach(members) { member in
+                        let selected = coordinator.selectedMember?.id == member.id
+                        Button {
+                            coordinator.selectMember(member)
+                            onContinue()
+                        } label: {
+                            VStack(spacing: 8) {
+                                ProfileAvatar(member: member, size: 62)
+                                Text(member.name).font(.subheadline.bold()).lineLimit(2)
+                                Text(member.role.displayName).font(.caption).foregroundStyle(StudyStyle.muted)
                             }
+                            .frame(maxWidth: .infinity, minHeight: 153)
+                            .background(selected ? Color(hex: "#34304F") : StudyStyle.raised, in: RoundedRectangle(cornerRadius: 20))
+                            .overlay(RoundedRectangle(cornerRadius: 20).stroke(selected ? StudyStyle.lavender : .clear))
+                        }
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                        .overlay(alignment: .topTrailing) {
+                            RoundButton(icon: "pencil", label: "Edit \(member.name)", size: 28, fill: .clear,
+                                        color: StudyStyle.muted) { editingMember = member }
                         }
                     }
-                    .padding(.horizontal)
+                    Button { showAddMember = true } label: {
+                        VStack(spacing: 8) {
+                            Image(systemName: "plus").font(.title2).foregroundStyle(StudyStyle.lavender)
+                                .frame(width: 62, height: 62).background(Color(hex: "#413B64"), in: Circle())
+                            Text("Add profile").font(.subheadline.bold())
+                            Text("Family member").font(.caption).foregroundStyle(StudyStyle.muted)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 153)
+                        .background(StudyStyle.raised, in: RoundedRectangle(cornerRadius: 20))
+                    }
                 }
-
+                .buttonStyle(.plain)
                 VStack(spacing: 12) {
+                    SyncStatusPill(status: coordinator.authManager.syncStatus)
                     if coordinator.authManager.isSignedIn {
                         HStack(spacing: 10) {
                             Image(systemName: "person.badge.shield.checkmark.fill")
@@ -95,7 +76,7 @@ public struct ProfileSwitcherView: View {
                         .padding(.horizontal, 16)
                         .padding(.vertical, 10)
                         .frame(maxWidth: 340)
-                        .background(RoundedRectangle(cornerRadius: 12).fill(Color(.secondarySystemBackground)))
+                        .background(RoundedRectangle(cornerRadius: 12).fill(StudyStyle.surface))
                     } else {
                         SignInWithAppleButton(.signIn) { request in
                             request.requestedScopes = [.fullName, .email]
@@ -106,7 +87,7 @@ public struct ProfileSwitcherView: View {
                                 repository: coordinator.repository
                             )
                         }
-                        .signInWithAppleButtonStyle(.black)
+                        .signInWithAppleButtonStyle(.white)
                         .frame(height: 48)
                         .frame(maxWidth: 320)
                     }
@@ -119,37 +100,29 @@ public struct ProfileSwitcherView: View {
                             Button("Continue Locally") {
                                 onContinue()
                             }
-                            .buttonStyle(.borderedProminent)
-                            .tint(.indigo)
+                            .buttonStyle(StudyAction(fill: StudyStyle.lavender, color: StudyStyle.background))
                         }
                         .padding(12)
                         .frame(maxWidth: 320, alignment: .leading)
                         .background(RoundedRectangle(cornerRadius: 12).fill(Color.orange.opacity(0.10)))
                     }
 
-                    Button {
-                        showAddMember = true
-                    } label: {
-                        Label("Add Family Profile", systemImage: "person.badge.plus")
-                    }
-                    .buttonStyle(.bordered)
-
-                    Text("Profiles are saved on this device for your household. iCloud syncs progress across your own Apple devices—never shared with other Apple IDs.")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .frame(maxWidth: 320)
+                    Text("Profiles are saved on this device. iCloud syncs progress across your own Apple devices.")
+                        .font(.caption).foregroundStyle(StudyStyle.muted).multilineTextAlignment(.center)
                 }
-                .padding(.bottom, 20)
+                .frame(maxWidth: .infinity)
             }
-            .navigationTitle("Profiles")
-            .navigationBarTitleDisplayMode(.inline)
-            .sheet(isPresented: $showAddMember) {
-                ProfileEditorSheet(coordinator: coordinator)
-            }
-            .sheet(item: $editingMember) { member in
-                ProfileEditorSheet(coordinator: coordinator, memberToEdit: member)
-            }
+            .studySheet()
+        }
+        .presentationDetents([.large])
+        .sheet(isPresented: $showAddMember) {
+            ProfileEditorSheet(coordinator: coordinator)
+        }
+        .sheet(item: $editingMember) { member in
+            ProfileEditorSheet(coordinator: coordinator, memberToEdit: member)
+        }
+        .onChange(of: coordinator.isChildModeActive) { _, child in
+            if child { onContinue() }
         }
     }
 }
